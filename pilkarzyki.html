@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Piłkarzyki na kartce (Paper Soccer)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --pitch-green: #2d7a42;
+            --pitch-dark: #225e32;
+            --pitch-light: #358c4d;
+            --hint-gold: #fbbf24;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--pitch-green);
+            color: #ffffff;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Stylizacja przycisków w klimacie retro-sportowym */
+        .btn-sport {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
+        }
+        .btn-sport:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 3px 0 rgba(0, 0, 0, 0.32);
+        }
+        .btn-sport:active:not(:disabled) {
+            transform: translateY(1px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28);
+        }
+        .btn-sport:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        #game-wrapper {
+            position: relative;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 0;
+            padding: 4px;
+        }
+
+        canvas {
+            display: block;
+            cursor: pointer;
+            touch-action: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Górny kompaktowy pasek narzędzi dopasowany do smartfona (1 linia) -->
+    <header class="w-full bg-[#225e32]/95 backdrop-blur-sm border-b border-white/15 px-2 py-1.5 sm:px-5 z-20 shrink-0">
+        <div class="max-w-5xl mx-auto flex items-center justify-between gap-1 sm:gap-3">
+            
+            <!-- Samo emoji ⚽ zamiast tekstowego tytułu -->
+            <button onclick="toggleHelpModal(true)" class="text-xl sm:text-2xl leading-none p-1 active:scale-95 transition shrink-0" title="Zasady gry">
+                ⚽
+            </button>
+
+            <!-- Wybór poziomu trudności AI -->
+            <div class="flex items-center bg-black/25 p-0.5 rounded-lg border border-white/15 text-[11px] sm:text-xs font-semibold shrink-0">
+                <button onclick="setDifficulty('easy')" id="diff-easy" class="diff-btn px-1.5 sm:px-2.5 py-1.5 rounded-md transition-colors">Łatwy</button>
+                <button onclick="setDifficulty('medium')" id="diff-medium" class="diff-btn px-1.5 sm:px-2.5 py-1.5 rounded-md transition-colors">Średni</button>
+                <button onclick="setDifficulty('hard')" id="diff-hard" class="diff-btn px-1.5 sm:px-2.5 py-1.5 rounded-md transition-colors">Trudny</button>
+            </div>
+
+            <!-- Przyciski akcji: Cofnij, Podpowiedź, Nowa gra -->
+            <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                <button id="btn-undo" onclick="undoLastTurn()" class="btn-sport bg-white/15 hover:bg-white/25 text-white font-semibold text-[11px] sm:text-xs px-2 sm:px-2.5 py-1.5 rounded-lg flex items-center gap-1" title="Cofnij ostatnią turę">
+                    <span>↩</span>
+                    <span>Cofnij</span>
+                </button>
+                <button id="btn-hint" onclick="requestHint()" class="btn-sport bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold text-[11px] sm:text-xs px-2 sm:px-2.5 py-1.5 rounded-lg flex items-center gap-1" title="Podpowiedź ruchu">
+                    <span>💡</span>
+                    <span class="hidden min-[380px]:inline">Podp.</span>
+                    <span class="hidden sm:inline">owiedź</span>
+                </button>
+                <button onclick="resetRound(true)" class="btn-sport bg-white text-[#225e32] hover:bg-gray-100 font-bold text-[11px] sm:text-xs px-2 sm:px-3 py-1.5 rounded-lg flex items-center gap-1" title="Nowa gra (reset wyniku)">
+                    <span>↻</span>
+                    <span>Nowa</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Pasek podpowiedzi AI (tylko desktop > 640px; na mobile rysuje się sama złota ścieżka na murawie) -->
+    <div id="hint-bar" class="hidden w-full bg-amber-400/95 text-slate-950 px-3 py-1.5 text-center text-xs font-semibold shadow-md z-10 border-b border-amber-500 shrink-0">
+        <div class="max-w-3xl mx-auto flex items-center justify-center gap-2">
+            <span>💡</span>
+            <span id="hint-text" class="truncate">Analizuję pozycję...</span>
+            <button onclick="clearHint()" class="ml-1 px-2 py-0.5 bg-black/15 hover:bg-black/25 rounded text-[11px] font-bold shrink-0">OK</button>
+        </div>
+    </div>
+
+    <!-- Pasek wyniku (#1 vs #2) i statusu tury (ukryty na mobile <= 640px) -->
+    <div id="status-bar" class="hidden sm:block w-full bg-[#1d522b]/85 border-b border-white/10 px-2.5 py-1.5 z-10 transition-colors shrink-0">
+        <div class="max-w-4xl mx-auto flex items-center justify-between gap-2 text-xs sm:text-sm">
+            
+            <!-- Kompaktowa tablica wyników -->
+            <div class="flex items-center bg-black/25 rounded-md px-2 py-0.5 border border-white/15 gap-1.5 font-bold shrink-0">
+                <span class="bg-white text-[#225e32] text-[10px] px-1 py-0.2 rounded font-extrabold">#1</span>
+                <span id="score-player" class="tabular-nums">0</span>
+                <span class="text-white/40">:</span>
+                <span id="score-ai" class="tabular-nums">0</span>
+                <span class="bg-white/20 text-white text-[10px] px-1 py-0.2 rounded font-extrabold">#2</span>
+            </div>
+
+            <!-- Aktualny status tury -->
+            <div class="flex items-center justify-center gap-1.5 min-w-0 flex-1 text-center">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-300 shrink-0"></span>
+                <span id="status-title" class="font-bold text-white truncate">Twój ruch (#1)</span>
+                <span id="status-sub" class="text-white/75 hidden md:inline truncate">– dotknij sąsiedni punkt</span>
+            </div>
+
+            <!-- Przycisk kolejnej rundy po golu lub znak zapytania -->
+            <div class="shrink-0 flex items-center">
+                <button id="status-action-btn" onclick="resetRound(false)" class="hidden bg-white text-[#225e32] hover:bg-gray-100 font-extrabold text-xs px-2.5 py-1 rounded-md shadow transition">
+                    Następna ↻
+                </button>
+                <button id="status-help-btn" onclick="toggleHelpModal(true)" class="text-white/75 hover:text-white font-bold text-xs px-2 py-0.5 rounded border border-white/20" title="Zasady gry">
+                    ?
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Główny obszar gry z Canvasem -->
+    <main id="game-wrapper">
+        <canvas id="pitchCanvas"></canvas>
+        <!-- Dyskretny przycisk kolejnej rundy na mobile (widoczny wyłącznie po golu/zablokowaniu) -->
+        <button id="mobile-next-btn" onclick="resetRound(false)" class="hidden sm:hidden fixed bottom-4 left-1/2 -translate-x-1/2 btn-sport bg-white text-[#225e32] font-extrabold text-sm px-5 py-2.5 rounded-full shadow-xl border-2 border-[#225e32]/20 z-30">
+            Kolejna runda ↻
+        </button>
+    </main>
+
+    <!-- Dolna legenda ukryta na małych ekranach, widoczna od tabletów/desktopów -->
+    <footer class="hidden sm:block w-full bg-[#225e32]/80 border-t border-white/10 px-4 py-1.5 text-center text-xs text-white/75 shrink-0">
+        <div class="max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+            <span>🎯 <strong>Cel:</strong> Strzel gola w górną bramkę (#2)</span>
+            <span>⚡ <strong>Odbicie:</strong> Trafienie w linię lub kropkę z linią daje dodatkowy ruch</span>
+            <span class="hidden md:inline">⌨️ <strong>Klawiatura:</strong> Q W E / A D / Z X C lub kliknięcie w węzeł</span>
+        </div>
+    </footer>
+
+    <!-- Modal z zasadami gry -->
+    <div id="help-modal" class="hidden fixed inset-0 bg-black/65 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-[#236335] border-2 border-white rounded-2xl max-w-lg w-full p-6 shadow-2xl text-white">
+            <div class="flex items-center justify-between border-b border-white/20 pb-3 mb-4">
+                <h2 class="text-xl font-extrabold flex items-center gap-2">⚽ Zasady gry w Piłkarzyki</h2>
+                <button onclick="toggleHelpModal(false)" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+            </div>
+            <div class="space-y-3 text-sm leading-relaxed text-white/95">
+                <p><strong>1. Cel gry:</strong> Zdobądź bramkę u góry boiska (wchodząc piłką na tylną linię bramki <strong>#2</strong>). Komputer atakuje Twoją bramkę na dole (<strong>#1</strong>).</p>
+                <p><strong>2. Ruch piłki:</strong> Kliknij dowolny z 8 sąsiednich punktów (poziomo, pionowo lub na skos). Nie możesz poruszać się po liniach już narysowanych ani po bandach boiska.</p>
+                <p><strong>3. Zasada odbicia (seria):</strong> Jeśli po ruchu piłka wyląduje w punkcie, przez który przechodzi już jakaś linia (lub na bandzie boiska / słupku), <strong>otrzymujesz kolejny ruch</strong>! Tura przechodzi na rywala dopiero po wejściu na zupełnie pusty punkt.</p>
+                <p><strong>4. Zablokowanie (Pat):</strong> Jeśli nie masz żadnego dozwolonego ruchu z aktualnego punktu – przegrywasz rundę.</p>
+                <p><strong>5. Podpowiedź AI:</strong> Przycisk <em>Podpowiedź</em> analizuje całą sieć odbić i pokazuje optymalną ścieżkę (złota przerywana linia).</p>
+            </div>
+            <div class="mt-6 text-right">
+                <button onclick="toggleHelpModal(false)" class="btn-sport bg-white text-[#236335] font-bold px-6 py-2 rounded-lg">Zrozumiałem, gramy!</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * PIŁKARZYKI NA KARTCE (PAPER SOCCER)
+         * Kompletna implementacja silnika gry, grafu odbić, 3 poziomów AI oraz systemu podpowiedzi.
+         */
+
+        // --- STAŁE KONFIGURACYJNE BOISKA ---
+        const COLS = 8;          // Szerokość boiska: 8 kratek (węzły x: 0..8)
+        const ROWS = 10;         // Wysokość głównego boiska: 10 kratek (węzły y: 1..11)
+        const TOP_GOAL_Y = 0;    // Tylna linia górnej bramki (cel gracza #1)
+        const BOT_GOAL_Y = 12;   // Tylna linia dolnej bramki (cel komputera #2)
+        const GOAL_X_MIN = 3;    // Lewy słupek bramki
+        const GOAL_X_MAX = 5;    // Prawy słupek bramki
+        const START_NODE = { x: 4, y: 6 }; // Środek boiska
+
+        // 8 kierunków ruchu (dx, dy)
+        const DIRECTIONS = [
+            { dx: -1, dy: -1, key: 'q' },
+            { dx:  0, dy: -1, key: 'w' },
+            { dx:  1, dy: -1, key: 'e' },
+            { dx: -1, dy:  0, key: 'a' },
+            { dx:  1, dy:  0, key: 'd' },
+            { dx: -1, dy:  1, key: 'z' },
+            { dx:  0, dy:  1, key: 'x' },
+            { dx:  1, dy:  1, key: 'c' }
+        ];
+
+        // --- STAN GRY ---
+        let state = {
+            ball: { x: 4, y: 6 },
+            turn: 'player',         // 'player' (#1) lub 'ai' (#2)
+            difficulty: 'medium',   // 'easy', 'medium', 'hard'
+            scores: { player: 0, ai: 0 },
+            edges: new Set(),       // Użyte krawędzie (zarówno bandy jak i zagrane ruchy)
+            moveHistory: [],        // Lista wykonanych odcinków: { from, to, who }
+            turnSnapshots: [],      // Kopie stanu przed turą gracza (do funkcji Cofnij)
+            gameOver: false,
+            winner: null,
+            hoverNode: null,        // Węzeł pod kursorem myszy
+            hintSequence: null,     // Tablica węzłów podpowiedzi [start, p1, p2, ...]
+            aiThinking: false,
+            bannerHiddenByClick: false
+        };
+
+        // --- ELEMENTY DOM I CANVAS ---
+        const canvas = document.getElementById('pitchCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('game-wrapper');
+
+        // Geometria renderowania (przeliczana przy zmianie rozmiaru okna)
+        let geom = {
+            cellSize: 44,
+            offsetX: 0,
+            offsetY: 0,
+            width: 0,
+            height: 0,
+            dpr: window.devicePixelRatio || 1
+        };
+
+        // --- INICJALIZACJA I BUDOWA GRAFU BOISKA ---
+
+        /**
+         * Tworzy unikalny klucz dla krawędzi nieskierowanej między (x1,y1) a (x2,y2)
+         */
+        function edgeKey(x1, y1, x2, y2) {
+            if (x1 < x2 || (x1 === x2 && y1 < y2)) {
+                return `${x1},${y1}-${x2},${y2}`;
+            }
+            return `${x2},${y2}-${x1},${y1}`;
+        }
+
+        function nodeKey(x, y) {
+            return `${x},${y}`;
+        }
+
+        /**
+         * Sprawdza czy punkt (x, y) należy do obszaru grywalnego boiska lub bramek
+         */
+        function isInsidePitch(x, y) {
+            // Główne boisko
+            if (x >= 0 && x <= COLS && y >= 1 && y <= 11) {
+                return true;
+            }
+            // Górna bramka
+            if (y === TOP_GOAL_Y && x >= GOAL_X_MIN && x <= GOAL_X_MAX) {
+                return true;
+            }
+            // Dolna bramka
+            if (y === BOT_GOAL_Y && x >= GOAL_X_MIN && x <= GOAL_X_MAX) {
+                return true;
+            }
+            return false;
+        }
+
+        /**
+         * Inicjalizuje krawędzie band boiska i słupków bramkowych (niedostępne do gry, dające odbicie)
+         */
+        function buildInitialPitchEdges() {
+            const edges = new Set();
+
+            // Górna linia boiska (y = 1) z przerwą na bramkę (x: 3..5)
+            for (let x = 0; x < COLS; x++) {
+                if (x < GOAL_X_MIN || x >= GOAL_X_MAX) {
+                    edges.add(edgeKey(x, 1, x + 1, 1));
+                }
+            }
+            // Dolna linia boiska (y = 11) z przerwą na bramkę (x: 3..5)
+            for (let x = 0; x < COLS; x++) {
+                if (x < GOAL_X_MIN || x >= GOAL_X_MAX) {
+                    edges.add(edgeKey(x, 11, x + 1, 11));
+                }
+            }
+            // Lewa i prawa banda (x = 0 oraz x = 8, y: 1..11)
+            for (let y = 1; y < 11; y++) {
+                edges.add(edgeKey(0, y, 0, y + 1));
+                edges.add(edgeKey(COLS, y, COLS, y + 1));
+            }
+
+            // Boki górnej bramki (słupki)
+            edges.add(edgeKey(GOAL_X_MIN, 0, GOAL_X_MIN, 1));
+            edges.add(edgeKey(GOAL_X_MAX, 0, GOAL_X_MAX, 1));
+            // Tylna linia górnej bramki (y = 0) - przekroczenie jej daje gola, ale po niej samej nie chodzimy
+            edges.add(edgeKey(3, 0, 4, 0));
+            edges.add(edgeKey(4, 0, 5, 0));
+
+            // Boki dolnej bramki (słupki)
+            edges.add(edgeKey(GOAL_X_MIN, 11, GOAL_X_MIN, 12));
+            edges.add(edgeKey(GOAL_X_MAX, 11, GOAL_X_MAX, 12));
+            // Tylna linia dolnej bramki (y = 12)
+            edges.add(edgeKey(3, 12, 4, 12));
+            edges.add(edgeKey(4, 12, 5, 12));
+
+            return edges;
+        }
+
+        /**
+         * Sprawdza czy przejście między (x1, y1) a (x2, y2) jest legalnym ruchem w ramach reguł
+         */
+        function isValidStep(x1, y1, x2, y2, edgesSet = state.edges) {
+            const dx = Math.abs(x2 - x1);
+            const dy = Math.abs(y2 - y1);
+            if (dx > 1 || dy > 1 || (dx === 0 && dy === 0)) return false;
+
+            // Musi mieścić się w granicach boiska lub bramek
+            if (!isInsidePitch(x2, y2)) return false;
+
+            // Zakaz poruszania się ukośnie w narożnikach przy bramce (wychodzenie poza obrys boiska)
+            if ((y1 === 1 && y2 === 0) || (y1 === 0 && y2 === 1)) {
+                if (x1 < GOAL_X_MIN || x1 > GOAL_X_MAX || x2 < GOAL_X_MIN || x2 > GOAL_X_MAX) return false;
+            }
+            if ((y1 === 11 && y2 === 12) || (y1 === 12 && y2 === 11)) {
+                if (x1 < GOAL_X_MIN || x1 > GOAL_X_MAX || x2 < GOAL_X_MIN || x2 > GOAL_X_MAX) return false;
+            }
+
+            // Krawędź nie może być już zajęta (ani być bandą)
+            const key = edgeKey(x1, y1, x2, y2);
+            if (edgesSet.has(key)) return false;
+
+            return true;
+        }
+
+        /**
+         * Zwraca tablicę wszystkich dozwolonych sąsiednich węzłów z pozycji (x, y)
+         */
+        function getValidMoves(x, y, edgesSet = state.edges) {
+            const moves = [];
+            for (const dir of DIRECTIONS) {
+                const nx = x + dir.dx;
+                const ny = y + dir.dy;
+                if (isValidStep(x, y, nx, ny, edgesSet)) {
+                    moves.push({ x: nx, y: ny });
+                }
+            }
+            return moves;
+        }
+
+        /**
+         * Sprawdza, czy wejście na węzeł (x, y) daje ODBICIE (dodatkowy ruch).
+         * Węzeł daje odbicie, jeśli przed wykonaniem ruchu miał już przynajmniej jedną incydentną krawędź
+         * (bandę boiska, słupek bramki lub wcześniej zagraną linię).
+         */
+        function willNodeBounce(x, y, edgesSet = state.edges) {
+            // Jeśli padł gol, nie ma odbicia - runda się kończy
+            if (y === TOP_GOAL_Y || y === BOT_GOAL_Y) return false;
+
+            // Sprawdzamy wszystkie 8 sąsiednich potencjalnych krawędzi wychodzących z (x, y)
+            for (let dx = -1; dx <= 1; dx++) {
+                for (let dy = -1; dy <= 1; dy++) {
+                    if (dx === 0 && dy === 0) continue;
+                    const nx = x + dx;
+                    const ny = y + dy;
+                    if (edgesSet.has(edgeKey(x, y, nx, ny))) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // --- ZARZĄDZANIE ROZGRYWKĄ ---
+
+        function resetRound(resetScore = false) {
+            if (resetScore) {
+                state.scores = { player: 0, ai: 0 };
+                updateScoreUI();
+            }
+            state.ball = { ...START_NODE };
+            state.turn = 'player';
+            state.edges = buildInitialPitchEdges();
+            state.moveHistory = [];
+            state.turnSnapshots = [];
+            state.gameOver = false;
+            state.winner = null;
+            state.hoverNode = null;
+            state.hintSequence = null;
+            state.aiThinking = false;
+            state.bannerHiddenByClick = false;
+
+            clearHint();
+            updateUndoButton();
+            showBanner('wybierz miejsce', 'Twój ruch (#1) – kliknij sąsiedni punkt', false);
+            draw();
+        }
+
+        function saveSnapshotForUndo() {
+            state.turnSnapshots.push({
+                ball: { ...state.ball },
+                edges: new Set(state.edges),
+                moveHistory: state.moveHistory.map(m => ({ from: { ...m.from }, to: { ...m.to }, who: m.who }))
+            });
+            updateUndoButton();
+        }
+
+        function undoLastTurn() {
+            if (state.aiThinking || state.turnSnapshots.length === 0) return;
+            const snap = state.turnSnapshots.pop();
+            state.ball = snap.ball;
+            state.edges = snap.edges;
+            state.moveHistory = snap.moveHistory;
+            state.turn = 'player';
+            state.gameOver = false;
+            state.winner = null;
+            clearHint();
+            updateUndoButton();
+            showBanner('Cofnięto ruch', 'Twój ruch (#1)', false);
+            draw();
+        }
+
+        function updateUndoButton() {
+            const btn = document.getElementById('btn-undo');
+            btn.disabled = state.turnSnapshots.length === 0 || state.aiThinking;
+        }
+
+        /**
+         * Wykonuje pojedynczy krok piłki z obecnej pozycji do (nx, ny)
+         */
+        function makeMove(nx, ny) {
+            if (state.gameOver) return;
+            const cx = state.ball.x;
+            const cy = state.ball.y;
+
+            if (!isValidStep(cx, cy, nx, ny)) return;
+
+            // Zapisz stan przed pierwszym ruchem w danej turze gracza
+            if (state.turn === 'player' && (state.moveHistory.length === 0 || state.moveHistory[state.moveHistory.length - 1].who !== 'player')) {
+                saveSnapshotForUndo();
+            }
+
+            // Czy węzeł docelowy daje odbicie? (Sprawdzamy PRZED dodaniem nowej krawędzi!)
+            const bounces = willNodeBounce(nx, ny, state.edges);
+
+            // Dodaj krawędź i przesuń piłkę
+            state.edges.add(edgeKey(cx, cy, nx, ny));
+            state.moveHistory.push({
+                from: { x: cx, y: cy },
+                to: { x: nx, y: ny },
+                who: state.turn
+            });
+            state.ball = { x: nx, y: ny };
+
+            // Jeśli gracz podąża za podpowiedzią, zaktualizuj ścieżkę podpowiedzi
+            if (state.hintSequence && state.hintSequence.length > 1) {
+                if (state.hintSequence[1].x === nx && state.hintSequence[1].y === ny) {
+                    state.hintSequence.shift();
+                    if (state.hintSequence.length <= 1) clearHint();
+                } else {
+                    clearHint();
+                }
+            } else {
+                clearHint();
+            }
+
+            // 1. Sprawdź czy padł GOL
+            if (ny === TOP_GOAL_Y) {
+                endRound('player', 'GOOOL! Wygrywasz rundę! 🎉', 'Piłka wpadła do bramki #2');
+                return;
+            }
+            if (ny === BOT_GOAL_Y) {
+                endRound('ai', 'GOL dla Komputera! ⚽', 'Piłka wpadła do Twojej bramki #1');
+                return;
+            }
+
+            // 2. Sprawdź czy z nowego miejsca jest jakikolwiek dalszy ruch (brak = PAT / zablokowanie)
+            const nextMoves = getValidMoves(nx, ny, state.edges);
+            if (nextMoves.length === 0) {
+                // Ten, kto nie ma ruchu (lub wjechał w ślepy zaułek bez wyjścia), przegrywa
+                if (state.turn === 'player') {
+                    endRound('ai', 'Zablokowany! Przegrywasz 🚧', 'Brak wolnych krawędzi z tego punktu');
+                } else {
+                    endRound('player', 'Komputer zablokowany! Wygrywasz! 🏆', 'AI wpadło w ślepy zaułek');
+                }
+                return;
+            }
+
+            // 3. Obsługa odbicia lub zmiany tury
+            if (bounces) {
+                if (state.turn === 'player') {
+                    showBanner('Odbicie! Graj dalej ⚡', 'Dodatkowy ruch za odbicie od linii', false);
+                }
+            } else {
+                // Zmiana tury
+                state.turn = state.turn === 'player' ? 'ai' : 'player';
+                if (state.turn === 'player') {
+                    showBanner('wybierz miejsce', 'Twój ruch (#1)', false);
+                } else {
+                    showBanner('Ruch komputera...', `Poziom: ${getDifficultyName()}`, false);
+                }
+            }
+
+            updateUndoButton();
+            draw();
+
+            // Jeśli teraz jest tura AI, uruchom algorytm AI
+            if (state.turn === 'ai' && !state.gameOver) {
+                triggerAITurn();
+            }
+        }
+
+        function endRound(winner, title, subtitle) {
+            state.gameOver = true;
+            state.winner = winner;
+            state.aiThinking = false;
+            if (winner === 'player') state.scores.player++;
+            else state.scores.ai++;
+            updateScoreUI();
+            updateUndoButton();
+            showBanner(title, subtitle, true);
+            draw();
+        }
+
+        // --- SZTUCZNA INTELIGENCJA (3 POZIOMY + PODPOWIEDZI) ---
+
+        function setDifficulty(level) {
+            state.difficulty = level;
+            document.querySelectorAll('.diff-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'text-[#225e32]', 'font-bold');
+                btn.classList.add('text-white/80', 'hover:text-white');
+            });
+            const active = document.getElementById(`diff-${level}`);
+            active.classList.remove('text-white/80', 'hover:text-white');
+            active.classList.add('bg-white', 'text-[#225e32]', 'font-bold');
+        }
+
+        function getDifficultyName() {
+            return { easy: 'Łatwy', medium: 'Średni', hard: 'Trudny' }[state.difficulty];
+        }
+
+        /**
+         * Generuje wszystkie kompletne sekwencje ruchów (całe tury z odbiciami)
+         * dla gracza będącego aktualnie przy piłce.
+         * Zwraca tablicę obiektów: { path: [{x,y}, ...], finalBall: {x,y}, edges: Set, outcome: 'goal_ai'|'goal_player'|'dead_end'|'normal' }
+         */
+        function generateTurnSequences(startBall, baseEdges, attacker, maxSequences = 250) {
+            const results = [];
+            const visitedStates = new Set();
+
+            function dfs(currBall, currEdges, path) {
+                if (results.length >= maxSequences) return;
+
+                const valid = getValidMoves(currBall.x, currBall.y, currEdges);
+                if (valid.length === 0) {
+                    // Ślepy zaułek (przegrana dla wykonującego ruch)
+                    results.push({
+                        path: [...path],
+                        finalBall: { ...currBall },
+                        edges: new Set(currEdges),
+                        outcome: 'dead_end'
+                    });
+                    return;
+                }
+
+                // Sortuj kierunki heurystycznie w stronę bramki atakującego, aby szybciej znaleźć najlepsze ścieżki
+                const targetY = attacker === 'ai' ? BOT_GOAL_Y : TOP_GOAL_Y;
+                valid.sort((a, b) => Math.abs(a.y - targetY) - Math.abs(b.y - targetY));
+
+                for (const next of valid) {
+                    if (results.length >= maxSequences) return;
+
+                    const eKey = edgeKey(currBall.x, currBall.y, next.x, next.y);
+                    const bounces = willNodeBounce(next.x, next.y, currEdges);
+
+                    const nextEdges = new Set(currEdges);
+                    nextEdges.add(eKey);
+                    const nextPath = [...path, next];
+
+                    // Sprawdź gola
+                    if (next.y === TOP_GOAL_Y) {
+                        results.push({
+                            path: nextPath,
+                            finalBall: next,
+                            edges: nextEdges,
+                            outcome: 'goal_player'
+                        });
+                        continue;
+                    }
+                    if (next.y === BOT_GOAL_Y) {
+                        results.push({
+                            path: nextPath,
+                            finalBall: next,
+                            edges: nextEdges,
+                            outcome: 'goal_ai'
+                        });
+                        continue;
+                    }
+
+                    // Jeśli odbija, kontynuuj rekurencję w ramach tej samej tury
+                    if (bounces && nextPath.length < 18) {
+                        // Zabezpieczenie przed eksplozją kombinatoryczną przy identycznych pozycjach
+                        const stateSig = `${next.x},${next.y}:${nextEdges.size}`;
+                        if (!visitedStates.has(stateSig) || nextPath.length <= 5) {
+                            visitedStates.add(stateSig);
+                            dfs(next, nextEdges, nextPath);
+                        }
+                    } else {
+                        // Koniec tury na czystym polu
+                        const subValid = getValidMoves(next.x, next.y, nextEdges);
+                        results.push({
+                            path: nextPath,
+                            finalBall: next,
+                            edges: nextEdges,
+                            outcome: subValid.length === 0 ? 'dead_end' : 'normal'
+                        });
+                    }
+                }
+            }
+
+            dfs(startBall, baseEdges, [startBall]);
+            return results;
+        }
+
+        /**
+         * Ocena pozycji na planszy z perspektywy AI (dodatnia wartość = korzystna dla AI atakującego dół y=12,
+         * ujemna wartość = korzystna dla Gracza atakującego górę y=0).
+         */
+        function evaluateBoardForAI(ball, edges, outcome, lastMover) {
+            if (outcome === 'goal_ai') return 100000;
+            if (outcome === 'goal_player') return -100000;
+            if (outcome === 'dead_end') {
+                // Jeśli zablokował się lastMover, to on przegrywa
+                return lastMover === 'ai' ? -95000 : 95000;
+            }
+
+            // Dystans w pionie (y=6 to środek; AI dąży do y=12, Gracz do y=0)
+            const yProgress = (ball.y - 6) * 18;
+
+            // Bonus/kara za bliskość środka bramki (x=4) gdy piłka jest blisko pola karnego
+            const distToGoalCenter = Math.abs(ball.x - 4);
+            let centerBonus = 0;
+            if (ball.y >= 9) {
+                centerBonus = (4 - distToGoalCenter) * 10;
+            } else if (ball.y <= 3) {
+                centerBonus = -(4 - distToGoalCenter) * 10;
+            }
+
+            // Ocena mobilności w punkcie lądowania (więcej wolnych wyjść = bezpieczniej)
+            const exits = getValidMoves(ball.x, ball.y, edges).length;
+            const mobilityScore = (exits - 4) * 3;
+
+            return yProgress + centerBonus + mobilityScore;
+        }
+
+        /**
+         * Wybiera najlepszą pełną sekwencję ruchów dla zadanego podmiotu ('ai' lub 'player') i poziomu trudności
+         */
+        function chooseBestSequence(attacker, difficulty) {
+            const sequences = generateTurnSequences(state.ball, state.edges, attacker, difficulty === 'hard' ? 320 : 140);
+            if (sequences.length === 0) return null;
+
+            const isAI = attacker === 'ai';
+
+            // Natychmiastowy gol ma absolutny priorytet
+            const winningSeq = sequences.find(s => (isAI && s.outcome === 'goal_ai') || (!isAI && s.outcome === 'goal_player'));
+            if (winningSeq) return winningSeq;
+
+            // Odfiltruj samobójcze ruchy (chyba że nie ma innych)
+            const safeSequences = sequences.filter(s =>
+                s.outcome !== 'dead_end' &&
+                s.outcome !== (isAI ? 'goal_player' : 'goal_ai')
+            );
+            const pool = safeSequences.length > 0 ? safeSequences : sequences;
+
+            // POZIOM ŁATWY: wybiera losowo z lekką preferencją ruchu do przodu
+            if (difficulty === 'easy') {
+                const scored = pool.map(seq => {
+                    const base = evaluateBoardForAI(seq.finalBall, seq.edges, seq.outcome, attacker);
+                    const adjusted = isAI ? base : -base;
+                    return { seq, score: adjusted + (Math.random() * 140 - 70) };
+                });
+                scored.sort((a, b) => b.score - a.score);
+                return scored[0].seq;
+            }
+
+            // POZIOM ŚREDNI: ocena statyczna końca tury z uwzględnieniem długich odbić
+            if (difficulty === 'medium') {
+                const scored = pool.map(seq => {
+                    const base = evaluateBoardForAI(seq.finalBall, seq.edges, seq.outcome, attacker);
+                    const adjusted = isAI ? base : -base;
+                    // Lekki szum, żeby AI nie było w 100% przewidywalne
+                    return { seq, score: adjusted + (Math.random() * 14 - 7) };
+                });
+                scored.sort((a, b) => b.score - a.score);
+                return scored[0].seq;
+            }
+
+            // POZIOM TRUDNY (oraz silnik Podpowiedzi):
+            // 2-warstwowy Minimax: sprawdza, jaką najlepszą kontrę (włącznie z serią odbić) może wykonać przeciwnik!
+            const opponent = isAI ? 'player' : 'ai';
+
+            // Wstępnie sortujemy kandydatów heurystycznie i bierzemy top 24 najbardziej obiecujące tury do głębokiej analizy
+            const preScored = pool.map(seq => {
+                const base = evaluateBoardForAI(seq.finalBall, seq.edges, seq.outcome, attacker);
+                return { seq, quickScore: isAI ? base : -base };
+            });
+            preScored.sort((a, b) => b.quickScore - a.quickScore);
+            const candidates = preScored.slice(0, 24);
+
+            let bestCand = candidates[0].seq;
+            let bestMinimaxScore = -Infinity;
+
+            for (const cand of candidates) {
+                const seq = cand.seq;
+
+                // Generuj odpowiedzi przeciwnika z pozycji końcowej tej sekwencji
+                const oppResponses = generateTurnSequences(seq.finalBall, seq.edges, opponent, 70);
+
+                if (oppResponses.length === 0) {
+                    // Przeciwnik zablokowany! Wygrana!
+                    return seq;
+                }
+
+                // Przeciwnik wybierze odpowiedź najlepszą dla siebie (najgorszą dla atakującego)
+                let worstCaseForAttacker = Infinity;
+
+                for (const resp of oppResponses) {
+                    const aiEval = evaluateBoardForAI(resp.finalBall, resp.edges, resp.outcome, opponent);
+                    const attackerEval = isAI ? aiEval : -aiEval;
+
+                    if (attackerEval < worstCaseForAttacker) {
+                        worstCaseForAttacker = attackerEval;
+                    }
+                    // Odcięcie Alfa-Beta
+                    if (worstCaseForAttacker <= bestMinimaxScore) break;
+                }
+
+                // Minimalny bonus za krótszą ścieżkę przy identycznej ocenie końcowej
+                const tieBreaker = -seq.path.length * 0.05;
+                const finalScore = worstCaseForAttacker + tieBreaker;
+
+                if (finalScore > bestMinimaxScore) {
+                    bestMinimaxScore = finalScore;
+                    bestCand = seq;
+                }
+            }
+
+            return bestCand;
+        }
+
+        /**
+         * Wykonuje animowaną sekwencję ruchów komputera krok po kroku
+         */
+        function triggerAITurn() {
+            state.aiThinking = true;
+            updateUndoButton();
+
+            setTimeout(() => {
+                if (state.gameOver || state.turn !== 'ai') {
+                    state.aiThinking = false;
+                    return;
+                }
+
+                const chosen = chooseBestSequence('ai', state.difficulty);
+                if (!chosen || chosen.path.length < 2) {
+                    state.aiThinking = false;
+                    return;
+                }
+
+                // Wykonaj kolejne kroki sekwencji z krótkim opóźnieniem dla czytelności
+                let stepIndex = 1;
+                function playNextAIStep() {
+                    if (state.gameOver || stepIndex >= chosen.path.length) {
+                        state.aiThinking = false;
+                        updateUndoButton();
+                        return;
+                    }
+                    const nextPt = chosen.path[stepIndex];
+                    stepIndex++;
+                    makeMove(nextPt.x, nextPt.y);
+
+                    if (!state.gameOver && state.turn === 'ai' && stepIndex < chosen.path.length) {
+                        setTimeout(playNextAIStep, 260);
+                    } else {
+                        state.aiThinking = false;
+                        updateUndoButton();
+                    }
+                }
+
+                playNextAIStep();
+            }, 380);
+        }
+
+        // --- SYSTEM PODPOWIEDZI (HINT) ---
+
+        function requestHint() {
+            if (state.gameOver || state.turn !== 'player' || state.aiThinking) return;
+
+            const bestSeq = chooseBestSequence('player', 'hard');
+            if (!bestSeq || bestSeq.path.length < 2) return;
+
+            state.hintSequence = bestSeq.path;
+            const stepsCount = bestSeq.path.length - 1;
+            const endPt = bestSeq.finalBall;
+
+            let explanation = '';
+            if (bestSeq.outcome === 'goal_player') {
+                explanation = `Ścieżka do GOLA w ${stepsCount} ${stepsCount === 1 ? 'ruchu' : 'ruchach'}! Podążaj za złotą linią.`;
+            } else if (stepsCount > 1) {
+                explanation = `Kombinacja ${stepsCount} odbić! Przesuwa piłkę na pole (${endPt.x}, ${endPt.y}) i bezpiecznie oddaje turę.`;
+            } else {
+                explanation = `Bezpieczny ruch na pole (${endPt.x}, ${endPt.y}) – nie wystawia piłki komputerowi na kontrę.`;
+            }
+
+            document.getElementById('hint-text').textContent = explanation;
+            if (window.innerWidth > 640) {
+                document.getElementById('hint-bar').classList.remove('hidden');
+            }
+            draw();
+        }
+
+        function clearHint() {
+            state.hintSequence = null;
+            document.getElementById('hint-bar').classList.add('hidden');
+            draw();
+        }
+
+        // --- UI I KOMUNIKATY ---
+
+        function updateScoreUI() {
+            document.getElementById('score-player').textContent = state.scores.player;
+            document.getElementById('score-ai').textContent = state.scores.ai;
+        }
+
+        function showBanner(title, subtitle = '', showActionBtn = false) {
+            const bar = document.getElementById('status-bar');
+            const dot = document.getElementById('status-dot');
+            const titleEl = document.getElementById('status-title');
+            const subEl = document.getElementById('status-sub');
+            const btnEl = document.getElementById('status-action-btn');
+            const mobileNextBtn = document.getElementById('mobile-next-btn');
+            const helpBtnEl = document.getElementById('status-help-btn');
+
+            titleEl.textContent = title;
+            if (subtitle) {
+                subEl.textContent = `– ${subtitle}`;
+                subEl.classList.remove('hidden');
+            } else {
+                subEl.classList.add('hidden');
+            }
+
+            if (showActionBtn) {
+                btnEl.classList.remove('hidden');
+                if (mobileNextBtn) mobileNextBtn.classList.remove('hidden');
+                if (helpBtnEl) helpBtnEl.classList.add('hidden');
+                bar.classList.remove('bg-[#1d522b]/85');
+                bar.classList.add('bg-amber-500/30');
+                dot.className = 'w-2 h-2 rounded-full bg-amber-300 shrink-0';
+            } else {
+                btnEl.classList.add('hidden');
+                if (mobileNextBtn) mobileNextBtn.classList.add('hidden');
+                if (helpBtnEl) helpBtnEl.classList.remove('hidden');
+                bar.classList.remove('bg-amber-500/30');
+                bar.classList.add('bg-[#1d522b]/85');
+                dot.className = state.turn === 'player'
+                    ? 'w-2 h-2 rounded-full bg-emerald-300 shrink-0'
+                    : 'w-2 h-2 rounded-full bg-sky-300 animate-pulse shrink-0';
+            }
+        }
+
+        function toggleHelpModal(show) {
+            const modal = document.getElementById('help-modal');
+            if (show) modal.classList.remove('hidden');
+            else modal.classList.add('hidden');
+        }
+
+        // --- RENDEROWANIE CANVAS (WYGLĄD ZGODNY ZE ZRZUTEM EKRANU) ---
+
+        function resizeCanvas() {
+            const rect = wrapper.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+
+            geom.width = rect.width;
+            geom.height = rect.height;
+            geom.dpr = dpr;
+
+            canvas.width = Math.floor(rect.width * dpr);
+            canvas.height = Math.floor(rect.height * dpr);
+            canvas.style.width = `${rect.width}px`;
+            canvas.style.height = `${rect.height}px`;
+
+            // Oblicz rozmiar pojedynczej kratki maksymalizując boisko 8x12 na telefonie
+            const padX = geom.width < 480 ? 20 : 44;
+            const padY = geom.width < 480 ? 18 : 32;
+            const maxCellW = (geom.width - padX) / (COLS + 0.6);
+            const maxCellH = (geom.height - padY) / (BOT_GOAL_Y + 0.5);
+            geom.cellSize = Math.max(20, Math.floor(Math.min(maxCellW, maxCellH)));
+
+            const pitchPixelW = COLS * geom.cellSize;
+            const pitchPixelH = BOT_GOAL_Y * geom.cellSize;
+
+            geom.offsetX = Math.floor((geom.width - pitchPixelW) / 2);
+            geom.offsetY = Math.floor((geom.height - pitchPixelH) / 2);
+
+            draw();
+        }
+
+        function gridToPixel(gx, gy) {
+            return {
+                x: geom.offsetX + gx * geom.cellSize,
+                y: geom.offsetY + gy * geom.cellSize
+            };
+        }
+
+        function pixelToNearestGrid(px, py) {
+            const gx = Math.round((px - geom.offsetX) / geom.cellSize);
+            const gy = Math.round((py - geom.offsetY) / geom.cellSize);
+            return { x: gx, y: gy };
+        }
+
+        function draw() {
+            ctx.save();
+            ctx.scale(geom.dpr, geom.dpr);
+
+            // 1. Tło murawy
+            ctx.fillStyle = '#2d7a42';
+            ctx.fillRect(0, 0, geom.width, geom.height);
+
+            // 2. Siatka kropek na całym ekranie (jak na załączonym zrzucie ekranu)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+            const startCol = -Math.ceil(geom.offsetX / geom.cellSize) - 1;
+            const endCol = COLS + Math.ceil((geom.width - geom.offsetX) / geom.cellSize) + 1;
+            const startRow = -Math.ceil(geom.offsetY / geom.cellSize) - 1;
+            const endRow = BOT_GOAL_Y + Math.ceil((geom.height - geom.offsetY) / geom.cellSize) + 1;
+
+            for (let gx = startCol; gx <= endCol; gx++) {
+                for (let gy = startRow; gy <= endRow; gy++) {
+                    const pt = gridToPixel(gx, gy);
+                    ctx.fillRect(pt.x - 1, pt.y - 1, 2, 2);
+                }
+            }
+
+            // 3. Białe kontury boiska i bramek (gruba biała linia)
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(3, geom.cellSize * 0.085);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            ctx.beginPath();
+            // Zaczynamy od lewego słupka górnej bramki (3, 1) -> (3, 0) -> (5, 0) -> (5, 1) -> (8, 1) -> (8, 11) -> (5, 11) -> (5, 12) -> (3, 12) -> (3, 11) -> (0, 11) -> (0, 1) -> (3, 1)
+            const outline = [
+                [3, 1], [3, 0], [5, 0], [5, 1],
+                [8, 1], [8, 11], [5, 11], [5, 12],
+                [3, 12], [3, 11], [0, 11], [0, 1], [3, 1]
+            ];
+            outline.forEach(([gx, gy], idx) => {
+                const p = gridToPixel(gx, gy);
+                if (idx === 0) ctx.moveTo(p.x, p.y);
+                else ctx.lineTo(p.x, p.y);
+            });
+            ctx.stroke();
+
+            // 4. Oznaczenia graczy #2 (góra) i #1 (dół) dokładnie jak na obrazku
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `800 ${Math.max(14, Math.floor(geom.cellSize * 0.42))}px Inter, sans-serif`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+
+            const labelTopPos = gridToPixel(5.55, 0.45);
+            ctx.fillText('#2', labelTopPos.x, labelTopPos.y);
+
+            const labelBotPos = gridToPixel(5.55, 11.55);
+            ctx.fillText('#1', labelBotPos.x, labelBotPos.y);
+
+            // 5. Wszystkie dotychczas zagrane linie (cieńsze białe odcinki)
+            if (state.moveHistory.length > 0) {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+                ctx.lineWidth = Math.max(1.8, geom.cellSize * 0.042);
+                ctx.beginPath();
+                for (let i = 0; i < state.moveHistory.length; i++) {
+                    const seg = state.moveHistory[i];
+                    const p1 = gridToPixel(seg.from.x, seg.from.y);
+                    const p2 = gridToPixel(seg.to.x, seg.to.y);
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                }
+                ctx.stroke();
+
+                // Pogrubiony ostatni ruch (identycznie jak na zrzucie ekranu)
+                const lastSeg = state.moveHistory[state.moveHistory.length - 1];
+                const lp1 = gridToPixel(lastSeg.from.x, lastSeg.from.y);
+                const lp2 = gridToPixel(lastSeg.to.x, lastSeg.to.y);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = Math.max(3.5, geom.cellSize * 0.088);
+                ctx.beginPath();
+                ctx.moveTo(lp1.x, lp1.y);
+                ctx.lineTo(lp2.x, lp2.y);
+                ctx.stroke();
+            }
+
+            // 6. Ścieżka podpowiedzi (złota przerywana linia + numeracja kroków)
+            if (state.hintSequence && state.hintSequence.length > 1) {
+                ctx.save();
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = Math.max(3, geom.cellSize * 0.075);
+                ctx.setLineDash([6, 5]);
+                ctx.beginPath();
+                state.hintSequence.forEach((pt, idx) => {
+                    const p = gridToPixel(pt.x, pt.y);
+                    if (idx === 0) ctx.moveTo(p.x, p.y);
+                    else ctx.lineTo(p.x, p.y);
+                });
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Punkty pośrednie i docelowy podpowiedzi
+                for (let i = 1; i < state.hintSequence.length; i++) {
+                    const pt = state.hintSequence[i];
+                    const p = gridToPixel(pt.x, pt.y);
+                    const isLast = i === state.hintSequence.length - 1;
+
+                    ctx.fillStyle = isLast ? '#fbbf24' : '#fde68a';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, isLast ? geom.cellSize * 0.16 : geom.cellSize * 0.11, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    if (state.hintSequence.length > 2) {
+                        ctx.fillStyle = '#1e293b';
+                        ctx.font = `800 ${Math.max(9, Math.floor(geom.cellSize * 0.22))}px Inter, sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(i.toString(), p.x, p.y);
+                    }
+                }
+                ctx.restore();
+            }
+
+            // 7. Podświetlenie dostępnych ruchów dla gracza
+            if (!state.gameOver && state.turn === 'player' && !state.aiThinking) {
+                const validMoves = getValidMoves(state.ball.x, state.ball.y);
+                const ballPx = gridToPixel(state.ball.x, state.ball.y);
+
+                for (const m of validMoves) {
+                    const mPx = gridToPixel(m.x, m.y);
+                    const isHovered = state.hoverNode && state.hoverNode.x === m.x && state.hoverNode.y === m.y;
+                    const bounces = willNodeBounce(m.x, m.y);
+
+                    // Delikatna linia prowadząca przy najechaniu myszą
+                    if (isHovered) {
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+                        ctx.lineWidth = Math.max(2.5, geom.cellSize * 0.06);
+                        ctx.beginPath();
+                        ctx.moveTo(ballPx.x, ballPx.y);
+                        ctx.lineTo(mPx.x, mPx.y);
+                        ctx.stroke();
+                    }
+
+                    // Kropka możliwego celu
+                    ctx.beginPath();
+                    const r = isHovered ? geom.cellSize * 0.17 : geom.cellSize * 0.11;
+                    ctx.arc(mPx.x, mPx.y, r, 0, Math.PI * 2);
+                    ctx.fillStyle = isHovered
+                        ? '#ffffff'
+                        : (bounces ? 'rgba(253, 224, 71, 0.55)' : 'rgba(255, 255, 255, 0.35)');
+                    ctx.fill();
+                }
+            }
+
+            // 8. Piłka (biała świecąca kropka na bieżącej pozycji)
+            const currentBallPx = gridToPixel(state.ball.x, state.ball.y);
+            ctx.save();
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.85)';
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(currentBallPx.x, currentBallPx.y, Math.max(5.5, geom.cellSize * 0.145), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.restore();
+        }
+
+        // --- OBSŁUGA ZDARZEŃ MYSZY, DOTYKU I KLAWIATURY ---
+
+        function getPointerCoords(e) {
+            const rect = canvas.getBoundingClientRect();
+            const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+            const clientX = touch ? touch.clientX : e.clientX;
+            const clientY = touch ? touch.clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        /**
+         * Inteligentne dopasowanie dotknięcia/kliknięcia do legalnego sąsiedniego węzła
+         * (uwzględnia szeroki promień opuszka palca na ekranie telefonu).
+         */
+        function handleBoardTap(pos) {
+            if (state.gameOver || state.turn !== 'player' || state.aiThinking) return;
+
+            const validMoves = getValidMoves(state.ball.x, state.ball.y);
+            if (validMoves.length === 0) return;
+
+            // 1. Szukamy najbliższego legalnego węzła w promieniu wygodnym dla palca (0.68 kratki)
+            let nearestMove = null;
+            let minDist = Infinity;
+
+            for (const m of validMoves) {
+                const mPx = gridToPixel(m.x, m.y);
+                const dist = Math.hypot(pos.x - mPx.x, pos.y - mPx.y);
+                if (dist < minDist) {
+                    minDist = dist;
+                    nearestMove = m;
+                }
+            }
+
+            if (nearestMove && minDist <= geom.cellSize * 0.68) {
+                makeMove(nearestMove.x, nearestMove.y);
+                return;
+            }
+
+            // 2. Jeśli gracz tapnął nieco dalej w wybranym kierunku od piłki
+            const ballPx = gridToPixel(state.ball.x, state.ball.y);
+            const dxPx = pos.x - ballPx.x;
+            const dyPx = pos.y - ballPx.y;
+            const distFromBall = Math.hypot(dxPx, dyPx);
+
+            if (distFromBall > geom.cellSize * 0.22 && distFromBall < geom.cellSize * 2.2) {
+                const stepX = Math.abs(dxPx) > geom.cellSize * 0.30 ? Math.sign(dxPx) : 0;
+                const stepY = Math.abs(dyPx) > geom.cellSize * 0.30 ? Math.sign(dyPx) : 0;
+                const targetX = state.ball.x + stepX;
+                const targetY = state.ball.y + stepY;
+                if (isValidStep(state.ball.x, state.ball.y, targetX, targetY)) {
+                    makeMove(targetX, targetY);
+                }
+            }
+        }
+
+        let lastTouchTime = 0;
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.cancelable) e.preventDefault();
+            lastTouchTime = Date.now();
+            const pos = getPointerCoords(e);
+            handleBoardTap(pos);
+        }, { passive: false });
+
+        canvas.addEventListener('click', (e) => {
+            // Ignoruj syntetyczne kliknięcie wywołane tuż po dotknięciu ekranu
+            if (Date.now() - lastTouchTime < 400) return;
+            const pos = getPointerCoords(e);
+            handleBoardTap(pos);
+        });
+
+        canvas.addEventListener('click', (e) => {
+            if (state.gameOver || state.turn !== 'player' || state.aiThinking) return;
+
+            const pos = getPointerCoords(e);
+            const grid = pixelToNearestGrid(pos.x, pos.y);
+            const targetPx = gridToPixel(grid.x, grid.y);
+            const dist = Math.hypot(pos.x - targetPx.x, pos.y - targetPx.y);
+
+            // Bezpośrednie kliknięcie w sąsiedni węzeł
+            if (dist <= geom.cellSize * 0.48 && isValidStep(state.ball.x, state.ball.y, grid.x, grid.y)) {
+                makeMove(grid.x, grid.y);
+                return;
+            }
+
+            // Alternatywnie: kliknięcie w kierunku z obecnej pozycji piłki (wygodne na ekranach dotykowych)
+            const ballPx = gridToPixel(state.ball.x, state.ball.y);
+            const dxPx = pos.x - ballPx.x;
+            const dyPx = pos.y - ballPx.y;
+            const distFromBall = Math.hypot(dxPx, dyPx);
+
+            if (distFromBall > geom.cellSize * 0.25 && distFromBall < geom.cellSize * 1.8) {
+                const stepX = Math.abs(dxPx) > geom.cellSize * 0.32 ? Math.sign(dxPx) : 0;
+                const stepY = Math.abs(dyPx) > geom.cellSize * 0.32 ? Math.sign(dyPx) : 0;
+                const targetX = state.ball.x + stepX;
+                const targetY = state.ball.y + stepY;
+                if (isValidStep(state.ball.x, state.ball.y, targetX, targetY)) {
+                    makeMove(targetX, targetY);
+                }
+            }
+        });
+
+        // Sterowanie klawiaturą (QWEASDZXC + skróty H, Z, N)
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+
+            if (key === 'h') {
+                requestHint();
+                return;
+            }
+            if (key === 'n') {
+                resetRound(false);
+                return;
+            }
+
+            if (state.gameOver || state.turn !== 'player' || state.aiThinking) return;
+
+            const dir = DIRECTIONS.find(d => d.key === key);
+            if (dir) {
+                const nx = state.ball.x + dir.dx;
+                const ny = state.ball.y + dir.dy;
+                if (isValidStep(state.ball.x, state.ball.y, nx, ny)) {
+                    makeMove(nx, ny);
+                }
+            }
+        });
+
+        // --- START APLIKACJI ---
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = function () {
+            setDifficulty('medium');
+            resetRound(true);
+            resizeCanvas();
+        };
+    </script>
+</body>
+</html>
