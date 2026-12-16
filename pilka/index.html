@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Piłkarzyki na kartce (Paper Soccer)</title>
+    <!-- Fawikona dla katalogu /pilka/ oraz osadzona wektorowa piłka SVG jako natychmiastowy fallback -->
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="favicon.png">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232d7a42'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%23ffffff' stroke='%23111827' stroke-width='2.5'/%3E%3Cpolygon points='32,22 41,28.5 37.5,39 26.5,39 23,28.5' fill='%23111827'/%3E%3Cpolygon points='32,10 38.5,14.5 36,18.5 28,18.5 25.5,14.5' fill='%23111827'/%3E%3Cpolygon points='52,25 49,33 44.5,30 46,23' fill='%23111827'/%3E%3Cpolygon points='12,25 18,23 19.5,30 15,33' fill='%23111827'/%3E%3Cpolygon points='44,50 37.5,47 40.5,42.5 47.5,44.5' fill='%23111827'/%3E%3Cpolygon points='20,50 16.5,44.5 23.5,42.5 26.5,47' fill='%23111827'/%3E%3Cline x1='32' y1='18.5' x2='32' y2='22' stroke='%23111827' stroke-width='2.2'/%3E%3Cline x1='41' y1='28.5' x2='45.5' y2='27' stroke='%23111827' stroke-width='2.2'/%3E%3Cline x1='23' y1='28.5' x2='18.5' y2='27' stroke='%23111827' stroke-width='2.2'/%3E%3Cline x1='37.5' y1='39' x2='41' y2='43.5' stroke='%23111827' stroke-width='2.2'/%3E%3Cline x1='26.5' y1='39' x2='23' y2='43.5' stroke='%23111827' stroke-width='2.2'/%3E%3C/svg%3E">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --pitch-green: #2d7a42;
+            --header-solid: #1e522c;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--pitch-green);
+            color: #ffffff;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Jednolity, czytelny pasek górny na mobile i desktop bez gradientów i blurów */
+        header.top-toolbar {
+            background-color: var(--header-solid);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+            padding-top: max(6px, env(safe-area-inset-top));
+            padding-bottom: 6px;
+            padding-left: max(8px, env(safe-area-inset-left));
+            padding-right: max(8px, env(safe-area-inset-right));
+            z-index: 30;
+            flex-shrink: 0;
+        }
+
+        .btn-sport {
+            transition: transform 0.1s ease, background-color 0.12s ease;
+        }
+        .btn-sport:hover:not(:disabled) {
+            filter: brightness(1.06);
+        }
+        .btn-sport:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+        .btn-sport:disabled {
+            opacity: 0.38;
+            cursor: not-allowed;
+        }
+
+        #game-wrapper {
+            position: relative;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 0;
+            padding: 0;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+            touch-action: none;
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: translate(-50%, 14px) scale(0.95); }
+            100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        .gameover-card-anim {
+            animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Czysty, jednolity górny pasek narzędzi -->
+    <header class="top-toolbar w-full">
+        <div class="max-w-5xl mx-auto flex items-center justify-between gap-1 sm:gap-2.5">
+            
+            <!-- Emoji ⚽ zamiast tytułu (otwiera zasady gry) -->
+            <button type="button" onclick="toggleHelpModal(true)" class="text-lg sm:text-xl leading-none p-1 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 transition shrink-0" title="Zasady gry">
+                ⚽
+            </button>
+
+            <!-- Selektor trybu: Łatwy / Średni / Trudny / Nauka -->
+            <div class="flex items-center bg-[#14391e] p-0.5 rounded-lg border border-white/20 text-[10px] sm:text-xs font-bold shrink-0">
+                <button type="button" onclick="setMode('easy')" id="mode-easy" class="mode-btn px-1.5 sm:px-2.5 py-1.5 rounded-md transition-colors">Łatwy</button>
+                <button type="button" onclick="setMode('medium')" id="mode-medium" class="mode-btn px-1.5 sm:px-2.5 py-1.5 rounded-md transition-colors">Średni</button>
+                <button type="button" onclick="setMode('hard')" id="mode-hard" class="mode-btn px-1.5 sm:px-2.5 py-1.5 rounded-md transition-colors">Trudny</button>
+                <button type="button" onclick="setMode('learn')" id="mode-learn" class="mode-btn px-1.5 sm:px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-0.5">
+                    <span>🎓</span>
+                    <span class="hidden min-[380px]:inline">Nauka</span>
+                </button>
+            </div>
+
+            <!-- Przyciski akcji: Cofnij (1 krok), Podpowiedź (stały toggle WŁ/WYŁ), Nowa gra -->
+            <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                <button type="button" id="btn-undo" onclick="undoSingleStep()" class="btn-sport bg-white/15 text-white border border-white/20 font-bold text-[10px] sm:text-xs px-1.5 sm:px-2.5 py-1.5 rounded-lg flex items-center gap-1" title="Cofnij dokładnie jeden ruch (również po przegranej)">
+                    <span>↩</span>
+                    <span class="hidden min-[400px]:inline">Cofnij</span>
+                </button>
+
+                <button type="button" id="btn-hint" onclick="togglePersistentHint()" class="btn-sport bg-white/15 text-white border border-white/20 font-bold text-[10px] sm:text-xs px-1.5 sm:px-2.5 py-1.5 rounded-lg flex items-center gap-1" title="Stałe podpowiedzi ruchu (WŁ./WYŁ.)">
+                    <span>💡</span>
+                    <span id="hint-btn-state" class="text-[10px] sm:text-xs">WYŁ</span>
+                </button>
+
+                <button type="button" onclick="handleRestartButton()" class="btn-sport bg-white text-[#1e522c] font-extrabold text-[10px] sm:text-xs px-2 sm:px-2.5 py-1.5 rounded-lg flex items-center gap-1" title="Nowa runda">
+                    <span>↻</span>
+                    <span class="hidden min-[470px]:inline">Nowa</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Pasek trybu Nauka (widoczny tylko gdy aktywny tryb 🎓 Nauka) -->
+    <div id="learn-panel" class="hidden w-full bg-[#153d20] border-b border-white/20 px-2.5 py-2 z-20 shrink-0">
+        <div class="max-w-4xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-amber-300 font-extrabold text-xs shrink-0">🎓 Lekcja:</span>
+                <select id="lesson-select" onchange="loadLesson(parseInt(this.value, 10))" class="bg-[#0e2b16] text-white border border-white/30 rounded-md px-2 py-1 text-xs font-bold focus:outline-none max-w-[230px] sm:max-w-xs truncate">
+                    <option value="0">1. Podstawy odbicia od linii</option>
+                    <option value="1">2. Budowanie „koperty” (przelot)</option>
+                    <option value="2">3. Rajd po bandzie i słupku</option>
+                    <option value="3">4. Blokowanie i pułapka bez wyjścia</option>
+                    <option value="4">5. Strzał z ostrego kąta przy bramce</option>
+                </select>
+            </div>
+            <p id="lesson-goal-text" class="text-[11px] sm:text-xs text-amber-100 leading-snug">
+                Odbij piłkę od istniejącej linii, aby wykonać drugi ruch z rzędu i zbliżyć się do bramki #2.
+            </p>
+        </div>
+    </div>
+
+    <!-- Pasek stałej podpowiedzi tekstowej (wyłącznie gdy włączony przełącznik 💡 WŁ na większych ekranach) -->
+    <div id="hint-bar" class="hidden w-full bg-amber-300 text-slate-950 px-3 py-1 text-center text-xs font-bold border-b border-amber-500 z-10 shrink-0">
+        <div class="max-w-3xl mx-auto flex items-center justify-center gap-2">
+            <span>💡</span>
+            <span id="hint-text" class="truncate">Podpowiedzi włączone – złota ścieżka wskazuje optymalny ruch.</span>
+        </div>
+    </div>
+
+    <!-- Główna murawa Canvas -->
+    <main id="game-wrapper">
+        <canvas id="pitchCanvas"></canvas>
+
+        <!-- Karta końca rundy / lekcji z przyciskiem Cofnij ostatni ruch oraz Zagraj jeszcze raz -->
+        <div id="gameover-modal" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 w-[92%] max-w-sm bg-[#163f22] border-2 border-white rounded-2xl p-4 sm:p-5 shadow-2xl text-center z-40 gameover-card-anim">
+            <div id="gameover-badge" class="inline-flex items-center gap-1.5 bg-white/15 border border-white/25 rounded-full px-3 py-0.5 text-xs font-extrabold tracking-wide mb-1.5">
+                <span>WYNIK</span>
+                <span id="gameover-score" class="text-amber-300">0 : 0</span>
+            </div>
+            <h2 id="gameover-title" class="text-lg sm:text-xl font-black text-white leading-tight">
+                Gol! Wygrywasz #1 🎉
+            </h2>
+            <p id="gameover-subtitle" class="text-xs sm:text-sm text-white/85 mt-1 mb-4">
+                Piłka wpadła do bramki komputera #2
+            </p>
+            <div class="flex items-center gap-2">
+                <button type="button" id="gameover-undo-btn" onclick="undoSingleStep()" class="flex-1 btn-sport bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold text-xs sm:text-sm py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5">
+                    <span>↩</span>
+                    <span>Cofnij ruch</span>
+                </button>
+                <button type="button" id="gameover-restart-btn" onclick="handleRestartButton()" class="flex-1 btn-sport bg-white text-[#163f22] hover:bg-gray-100 font-black text-xs sm:text-sm py-2.5 px-3 rounded-xl shadow-md flex items-center justify-center gap-1.5">
+                    <span>↻</span>
+                    <span>Zagraj jeszcze raz</span>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal z zasadami gry -->
+    <div id="help-modal" class="hidden fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
+        <div class="bg-[#1e522c] border-2 border-white rounded-2xl max-w-lg w-full p-5 shadow-2xl text-white">
+            <div class="flex items-center justify-between border-b border-white/20 pb-2.5 mb-3">
+                <h2 class="text-base sm:text-lg font-extrabold flex items-center gap-2">⚽ Zasady i funkcje gry</h2>
+                <button type="button" onclick="toggleHelpModal(false)" class="text-white/80 hover:text-white text-2xl leading-none px-1">&times;</button>
+            </div>
+            <div class="space-y-2 text-xs sm:text-sm leading-relaxed text-white/95">
+                <p><strong>1. Cel gry:</strong> Zdobądź bramkę u góry boiska (<strong>#2</strong>, linia y=0). Komputer atakuje Twoją bramkę na dole (<strong>#1</strong>, linia y=12).</p>
+                <p><strong>2. Zasada odbicia:</strong> Jeśli piłka wejdzie na punkt, przez który przechodzi już jakakolwiek linia, banda lub słupek, <strong>zachowujesz turę</strong> i wykonujesz kolejny ruch!</p>
+                <p><strong>3. Cofnij (↩):</strong> Cofa dokładnie o <strong>1 pojedynczy krok</strong>. Jeśli przegrasz rundę, kliknięcie <strong>Cofnij</strong> anuluje przegraną, cofa punkt rywala i pozwala zagrać inaczej.</p>
+                <p><strong>4. Stała podpowiedź (💡):</strong> Działa jako przełącznik WŁ./WYŁ. – po włączeniu złota ścieżka taktyczna aktualizuje się automatycznie przed każdym Twoim ruchem.</p>
+                <p><strong>5. Tryb Nauki (🎓):</strong> 5 interaktywnych lekcji uczących odbić, budowania „kopert”, rajdów po bandzie oraz blokowania przeciwnika.</p>
+            </div>
+            <div class="mt-4 text-right">
+                <button type="button" onclick="toggleHelpModal(false)" class="btn-sport bg-white text-[#1e522c] font-bold px-5 py-2 rounded-lg text-xs sm:text-sm">Wróć do gry</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * PIŁKARZYKI NA KARTCE (PAPER SOCCER)
+         * - Siatka boiska 8x10 kratek (węzły x: 0..8, y: 1..11) + bramki 2x1 (x: 3..5, y=0 oraz y=12), start w (4,6)
+         * - Brak fałszywego odbicia na starcie w (4,6) ani na środkach linii bramkowej (4,1) i (4,11)
+         * - Cofanie o dokładnie 1 pojedynczy krok (również z ekranu przegranej, cofając przyznany punkt)
+         * - Stały przełącznik podpowiedzi (WŁ. / WYŁ.) przeliczany przed każdym ruchem gracza
+         * - 3 poziomy AI (Łatwy, Średni, Trudny) + tryb Nauki z 5 scenariuszami taktycznymi
+         */
+
+        const COLS = 8;
+        const ROWS = 10;
+        const TOP_GOAL_Y = 0;
+        const BOT_GOAL_Y = 12;
+        const GOAL_X_MIN = 3;
+        const GOAL_X_MAX = 5;
+        const START_NODE = { x: 4, y: 6 };
+
+        const DIRECTIONS = [
+            { dx: -1, dy: -1, key: 'q' },
+            { dx:  0, dy: -1, key: 'w' },
+            { dx:  1, dy: -1, key: 'e' },
+            { dx: -1, dy:  0, key: 'a' },
+            { dx:  1, dy:  0, key: 'd' },
+            { dx: -1, dy:  1, key: 'z' },
+            { dx:  0, dy:  1, key: 'x' },
+            { dx:  1, dy:  1, key: 'c' }
+        ];
+
+        // --- SCENARIUSZE TRYBU NAUKI STRATEGII (5 LEKCJI) ---
+        const LESSONS = [
+            {
+                title: '1. Podstawy odbicia od linii',
+                goal: 'Dotknij podświetlony na złoto punkt (5,5), aby odbić się od istniejącej kreski i zdobyć dodatkowy ruch!',
+                ball: { x: 4, y: 6 },
+                edges: [
+                    [5, 4, 5, 5],
+                    [5, 5, 6, 5]
+                ],
+                targetHint: [
+                    { x: 4, y: 6 },
+                    { x: 5, y: 5 },
+                    { x: 4, y: 4 }
+                ],
+                aiEnabled: false,
+                checkComplete: (st) => st.moveHistory.length >= 2 && st.ball.y <= 4
+            },
+            {
+                title: '2. Budowanie „koperty” (przelot)',
+                goal: '„Koperta” to skrzyżowanie przekątnych w kwadracie, które pozwala przelecieć przez środek. Zastosuj ją, by wyjść na czystą pozycję!',
+                ball: { x: 3, y: 6 },
+                edges: [
+                    [3, 5, 4, 5],
+                    [4, 5, 4, 6],
+                    [3, 5, 4, 6],
+                    [4, 4, 4, 5]
+                ],
+                targetHint: [
+                    { x: 3, y: 6 },
+                    { x: 4, y: 5 },
+                    { x: 3, y: 5 },
+                    { x: 4, y: 4 },
+                    { x: 4, y: 3 }
+                ],
+                aiEnabled: false,
+                checkComplete: (st) => st.ball.y <= 3
+            },
+            {
+                title: '3. Rajd po bandzie i słupku',
+                goal: 'Banda boiska i słupek bramki zawsze dają odbicie! Przejdź wzdłuż lewej bandy prosto do bramki #2.',
+                ball: { x: 1, y: 3 },
+                edges: [],
+                targetHint: [
+                    { x: 1, y: 3 },
+                    { x: 0, y: 2 },
+                    { x: 1, y: 1 },
+                    { x: 2, y: 1 },
+                    { x: 3, y: 1 },
+                    { x: 4, y: 0 }
+                ],
+                aiEnabled: false,
+                checkComplete: (st) => st.ball.y === TOP_GOAL_Y
+            },
+            {
+                title: '4. Blokowanie i pułapka bez wyjścia',
+                goal: 'Zmuś komputer do wejścia w róg (0,1), gdzie wszystkie krawędzie są już zajęte i AI przegra przez brak ruchu!',
+                ball: { x: 2, y: 2 },
+                edges: [
+                    [0, 2, 1, 1],
+                    [1, 1, 1, 2],
+                    [0, 2, 1, 2]
+                ],
+                targetHint: [
+                    { x: 2, y: 2 },
+                    { x: 1, y: 1 },
+                    { x: 0, y: 1 }
+                ],
+                aiEnabled: true,
+                checkComplete: (st) => st.gameOver && st.winner === 'HUMAN'
+            },
+            {
+                title: '5. Strzał z ostrego kąta przy bramce',
+                goal: 'Wykorzystaj prawy słupek bramki (5,1) oraz wcześniejszą linię, aby wbić piłkę do bramki #2 w jednej serii odbić!',
+                ball: { x: 6, y: 3 },
+                edges: [
+                    [5, 2, 6, 2],
+                    [5, 1, 5, 2]
+                ],
+                targetHint: [
+                    { x: 6, y: 3 },
+                    { x: 5, y: 2 },
+                    { x: 6, y: 2 },
+                    { x: 5, y: 1 },
+                    { x: 4, y: 0 }
+                ],
+                aiEnabled: false,
+                checkComplete: (st) => st.ball.y === TOP_GOAL_Y
+            }
+        ];
+
+        // --- STAN GRY ---
+        let state = {
+            mode: 'medium',             // 'easy', 'medium', 'hard', 'learn'
+            lessonIndex: 0,
+            ball: { x: 4, y: 6 },
+            turnOwner: 'HUMAN',         // 'HUMAN' (#1) lub 'AI' (#2)
+            turnToken: 0,
+            isAiThinking: false,
+            scores: { player: 0, ai: 0 },
+            edges: new Set(),
+            moveHistory: [],            // Historia pojedynczych kroków: [{ from, to, owner, turnId }]
+            currentTurnId: 1,
+            gameOver: false,
+            winner: null,
+            lastPointAwardedTo: null,
+            hoverNode: null,
+            persistentHint: false,
+            hintSequence: null
+        };
+
+        const canvas = document.getElementById('pitchCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('game-wrapper');
+
+        let geom = {
+            cellSize: 40,
+            offsetX: 0,
+            offsetY: 0,
+            width: 0,
+            height: 0,
+            dpr: window.devicePixelRatio || 1
+        };
+
+        // --- GRAFIKA I GEOMETRIA SIATKI BOISKA ---
+
+        function edgeKey(x1, y1, x2, y2) {
+            if (x1 < x2 || (x1 === x2 && y1 < y2)) {
+                return `${x1},${y1}-${x2},${y2}`;
+            }
+            return `${x2},${y2}-${x1},${y1}`;
+        }
+
+        function isInsidePitch(x, y) {
+            if (x >= 0 && x <= COLS && y >= 1 && y <= 11) return true;
+            if (y === TOP_GOAL_Y && x >= GOAL_X_MIN && x <= GOAL_X_MAX) return true;
+            if (y === BOT_GOAL_Y && x >= GOAL_X_MIN && x <= GOAL_X_MAX) return true;
+            return false;
+        }
+
+        function buildInitialPitchEdges() {
+            const edges = new Set();
+
+            // Górna linia boiska (y = 1) z otworem na bramkę (x: 3..5)
+            for (let x = 0; x < COLS; x++) {
+                if (x < GOAL_X_MIN || x >= GOAL_X_MAX) {
+                    edges.add(edgeKey(x, 1, x + 1, 1));
+                }
+            }
+            // Dolna linia boiska (y = 11) z otworem na bramkę (x: 3..5)
+            for (let x = 0; x < COLS; x++) {
+                if (x < GOAL_X_MIN || x >= GOAL_X_MAX) {
+                    edges.add(edgeKey(x, 11, x + 1, 11));
+                }
+            }
+            // Lewa i prawa banda (x = 0 oraz x = 8, y: 1..11)
+            for (let y = 1; y < 11; y++) {
+                edges.add(edgeKey(0, y, 0, y + 1));
+                edges.add(edgeKey(COLS, y, COLS, y + 1));
+            }
+
+            // Górna bramka (słupki i tylna linia y=0)
+            edges.add(edgeKey(GOAL_X_MIN, 0, GOAL_X_MIN, 1));
+            edges.add(edgeKey(GOAL_X_MAX, 0, GOAL_X_MAX, 1));
+            edges.add(edgeKey(3, 0, 4, 0));
+            edges.add(edgeKey(4, 0, 5, 0));
+
+            // Dolna bramka (słupki i tylna linia y=12)
+            edges.add(edgeKey(GOAL_X_MIN, 11, GOAL_X_MIN, 12));
+            edges.add(edgeKey(GOAL_X_MAX, 11, GOAL_X_MAX, 12));
+            edges.add(edgeKey(3, 12, 4, 12));
+            edges.add(edgeKey(4, 12, 5, 12));
+
+            return edges;
+        }
+
+        function isValidStep(x1, y1, x2, y2, edgesSet = state.edges) {
+            const dx = Math.abs(x2 - x1);
+            const dy = Math.abs(y2 - y1);
+            if (dx > 1 || dy > 1 || (dx === 0 && dy === 0)) return false;
+            if (!isInsidePitch(x2, y2)) return false;
+
+            // Blokada wyjścia na skos przy słupkach bramek
+            if ((y1 === 1 && y2 === 0) || (y1 === 0 && y2 === 1)) {
+                if (x1 < GOAL_X_MIN || x1 > GOAL_X_MAX || x2 < GOAL_X_MIN || x2 > GOAL_X_MAX) return false;
+            }
+            if ((y1 === 11 && y2 === 12) || (y1 === 12 && y2 === 11)) {
+                if (x1 < GOAL_X_MIN || x1 > GOAL_X_MAX || x2 < GOAL_X_MIN || x2 > GOAL_X_MAX) return false;
+            }
+
+            return !edgesSet.has(edgeKey(x1, y1, x2, y2));
+        }
+
+        function getValidMoves(x, y, edgesSet = state.edges) {
+            const moves = [];
+            for (const dir of DIRECTIONS) {
+                const nx = x + dir.dx;
+                const ny = y + dir.dy;
+                if (isValidStep(x, y, nx, ny, edgesSet)) {
+                    moves.push({ x: nx, y: ny });
+                }
+            }
+            return moves;
+        }
+
+        /**
+         * Sprawdza czy punkt (x, y) ma już jakąkolwiek krawędź w zbiorze.
+         * Wywoływane PRZED dodaniem nowej krawędzi ruchu.
+         */
+        function hasAnyEdgeAtNode(x, y, edgesSet = state.edges) {
+            if (y === TOP_GOAL_Y || y === BOT_GOAL_Y) return false;
+
+            for (let dx = -1; dx <= 1; dx++) {
+                for (let dy = -1; dy <= 1; dy++) {
+                    if (dx === 0 && dy === 0) continue;
+                    if (edgesSet.has(edgeKey(x, y, x + dx, y + dy))) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // --- TRYBY GRY, LEKCJE I RESET RUNDY ---
+
+        function setMode(newMode) {
+            state.mode = newMode;
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'text-[#1e522c]', 'font-extrabold');
+                btn.classList.add('text-white/80', 'hover:text-white');
+            });
+            const activeBtn = document.getElementById(`mode-${newMode}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('text-white/80', 'hover:text-white');
+                activeBtn.classList.add('bg-white', 'text-[#1e522c]', 'font-extrabold');
+            }
+
+            const learnPanel = document.getElementById('learn-panel');
+            if (newMode === 'learn') {
+                learnPanel.classList.remove('hidden');
+                loadLesson(state.lessonIndex);
+            } else {
+                learnPanel.classList.add('hidden');
+                if (state.moveHistory.length === 0 || state.gameOver) {
+                    resetRound(false);
+                } else {
+                    refreshPersistentHintIfNeeded();
+                    draw();
+                }
+            }
+            resizeCanvas();
+        }
+
+        function handleRestartButton() {
+            if (state.mode === 'learn') {
+                loadLesson(state.lessonIndex);
+            } else {
+                resetRound(false);
+            }
+        }
+
+        function resetRound(resetScore = false) {
+            state.turnToken++;
+            state.isAiThinking = false;
+
+            if (resetScore) {
+                state.scores = { player: 0, ai: 0 };
+            }
+
+            state.ball = { ...START_NODE };
+            state.turnOwner = 'HUMAN';
+            state.edges = buildInitialPitchEdges();
+            state.moveHistory = [];
+            state.currentTurnId = 1;
+            state.gameOver = false;
+            state.winner = null;
+            state.lastPointAwardedTo = null;
+            state.hoverNode = null;
+            state.hintSequence = null;
+
+            hideGameOverModal();
+            updateUndoButton();
+            refreshPersistentHintIfNeeded();
+            draw();
+        }
+
+        function loadLesson(index) {
+            state.lessonIndex = index;
+            state.turnToken++;
+            state.isAiThinking = false;
+
+            const lesson = LESSONS[index];
+            document.getElementById('lesson-select').value = String(index);
+            document.getElementById('lesson-goal-text').textContent = lesson.goal;
+
+            state.ball = { ...lesson.ball };
+            state.turnOwner = 'HUMAN';
+            state.edges = buildInitialPitchEdges();
+            state.moveHistory = [];
+            state.currentTurnId = 1;
+            state.gameOver = false;
+            state.winner = null;
+            state.lastPointAwardedTo = null;
+            state.hoverNode = null;
+
+            for (const [x1, y1, x2, y2] of lesson.edges) {
+                state.edges.add(edgeKey(x1, y1, x2, y2));
+            }
+
+            hideGameOverModal();
+            updateUndoButton();
+
+            state.hintSequence = lesson.targetHint ? lesson.targetHint.map(p => ({ ...p })) : null;
+            if (state.persistentHint && !state.hintSequence) {
+                refreshPersistentHintIfNeeded();
+            }
+            draw();
+        }
+
+        // --- COFANIE O DOKŁADNIE JEDEN POJEDYNCZY KROK (W TYM COFANIE PRZEGRANEJ) ---
+
+        function undoSingleStep() {
+            if (state.moveHistory.length === 0) return;
+
+            state.turnToken++;
+            state.isAiThinking = false;
+
+            // Anuluj przegraną/wygraną i cofnij przyznany punkt
+            if (state.gameOver) {
+                if (state.lastPointAwardedTo === 'HUMAN') {
+                    state.scores.player = Math.max(0, state.scores.player - 1);
+                } else if (state.lastPointAwardedTo === 'AI') {
+                    state.scores.ai = Math.max(0, state.scores.ai - 1);
+                }
+                state.gameOver = false;
+                state.winner = null;
+                state.lastPointAwardedTo = null;
+                hideGameOverModal();
+            }
+
+            const lastStep = state.moveHistory.pop();
+            state.edges.delete(edgeKey(lastStep.from.x, lastStep.from.y, lastStep.to.x, lastStep.to.y));
+            state.ball = { ...lastStep.from };
+            state.turnOwner = lastStep.owner;
+            state.currentTurnId = lastStep.turnId;
+
+            updateUndoButton();
+
+            if (state.turnOwner === 'HUMAN') {
+                refreshPersistentHintIfNeeded();
+                draw();
+            } else {
+                draw();
+                if (state.mode !== 'learn' || LESSONS[state.lessonIndex].aiEnabled) {
+                    startAiTurn(state.turnToken);
+                }
+            }
+        }
+
+        function updateUndoButton() {
+            const btn = document.getElementById('btn-undo');
+            btn.disabled = state.moveHistory.length === 0;
+        }
+
+        // --- WYKONANIE POJEDYNCZEGO KROKU RUCHU ---
+
+        function executeStep(nx, ny, expectedOwner) {
+            if (state.gameOver) return;
+            if (state.turnOwner !== expectedOwner) return;
+
+            const cx = state.ball.x;
+            const cy = state.ball.y;
+
+            if (!isValidStep(cx, cy, nx, ny, state.edges)) return;
+
+            const wasVisited = hasAnyEdgeAtNode(nx, ny, state.edges);
+
+            state.edges.add(edgeKey(cx, cy, nx, ny));
+            state.moveHistory.push({
+                from: { x: cx, y: cy },
+                to: { x: nx, y: ny },
+                owner: expectedOwner,
+                turnId: state.currentTurnId
+            });
+            state.ball = { x: nx, y: ny };
+            updateUndoButton();
+
+            // Sprawdź ukończenie zadania w trybie Nauki
+            if (state.mode === 'learn') {
+                const lesson = LESSONS[state.lessonIndex];
+                if (lesson.checkComplete(state)) {
+                    finishMatch('HUMAN', 'Lekcja ukończona! 🎓', 'Świetnie! Opanowałeś ten manewr taktyczny.', false);
+                    return;
+                }
+            }
+
+            // Sprawdź czy padł GOL
+            if (ny === TOP_GOAL_Y) {
+                const countScore = state.mode !== 'learn';
+                finishMatch('HUMAN', 'Gol! Wygrywasz #1 🎉', 'Piłka wpadła do bramki komputera #2', countScore);
+                return;
+            }
+            if (ny === BOT_GOAL_Y) {
+                const countScore = state.mode !== 'learn';
+                finishMatch('AI', 'Gol dla komputera #2 ⚽', 'Piłka wpadła do Twojej bramki #1', countScore);
+                return;
+            }
+
+            // Sprawdź zablokowanie (brak wolnych krawędzi)
+            const remainingMoves = getValidMoves(nx, ny, state.edges);
+            if (remainingMoves.length === 0) {
+                const countScore = state.mode !== 'learn';
+                if (expectedOwner === 'HUMAN') {
+                    finishMatch('AI', 'Brak ruchów – przegrywasz 🚧', 'Zablokowałeś piłkę na boisku', countScore);
+                } else {
+                    finishMatch('HUMAN', 'Brak ruchów AI – wygrywasz! 🏆', 'Komputer wpadł w pułapkę bez wyjścia', countScore);
+                }
+                return;
+            }
+
+            // Decyzja o odbiciu lub zmianie tury
+            if (wasVisited) {
+                state.turnOwner = expectedOwner;
+                if (expectedOwner === 'HUMAN') {
+                    state.isAiThinking = false;
+                    refreshPersistentHintIfNeeded();
+                }
+                draw();
+                return;
+            } else {
+                state.turnToken++;
+                state.currentTurnId++;
+
+                if (expectedOwner === 'HUMAN') {
+                    if (state.mode === 'learn' && !LESSONS[state.lessonIndex].aiEnabled) {
+                        state.turnOwner = 'HUMAN';
+                        state.isAiThinking = false;
+                        refreshPersistentHintIfNeeded();
+                        draw();
+                        return;
+                    }
+
+                    state.turnOwner = 'AI';
+                    state.isAiThinking = true;
+                    state.hintSequence = null;
+                    draw();
+                    startAiTurn(state.turnToken);
+                } else {
+                    state.turnOwner = 'HUMAN';
+                    state.isAiThinking = false;
+                    refreshPersistentHintIfNeeded();
+                    draw();
+                }
+            }
+        }
+
+        function finishMatch(winnerOwner, title, subtitle, awardPoint = true) {
+            state.turnToken++;
+            state.gameOver = true;
+            state.winner = winnerOwner;
+            state.isAiThinking = false;
+            state.hintSequence = null;
+            state.lastPointAwardedTo = awardPoint ? winnerOwner : null;
+
+            if (awardPoint) {
+                if (winnerOwner === 'HUMAN') state.scores.player++;
+                else state.scores.ai++;
+            }
+
+            updateUndoButton();
+            showGameOverModal(title, subtitle);
+            draw();
+        }
+
+        // --- STAŁY PRZEŁĄCZNIK PODPOWIEDZI (WŁ. / WYŁ.) ---
+
+        function togglePersistentHint() {
+            state.persistentHint = !state.persistentHint;
+            const btn = document.getElementById('btn-hint');
+            const label = document.getElementById('hint-btn-state');
+            const hintBar = document.getElementById('hint-bar');
+
+            if (state.persistentHint) {
+                btn.classList.remove('bg-white/15', 'text-white', 'border-white/20');
+                btn.classList.add('bg-amber-400', 'text-slate-950', 'border-amber-200');
+                label.textContent = 'WŁ';
+                refreshPersistentHintIfNeeded();
+            } else {
+                btn.classList.remove('bg-amber-400', 'text-slate-950', 'border-amber-200');
+                btn.classList.add('bg-white/15', 'text-white', 'border-white/20');
+                label.textContent = 'WYŁ';
+                state.hintSequence = null;
+                hintBar.classList.add('hidden');
+            }
+            draw();
+        }
+
+        function refreshPersistentHintIfNeeded() {
+            const hintBar = document.getElementById('hint-bar');
+
+            if (!state.persistentHint) {
+                if (state.mode !== 'learn') {
+                    state.hintSequence = null;
+                }
+                hintBar.classList.add('hidden');
+                return;
+            }
+
+            if (state.gameOver || state.turnOwner !== 'HUMAN' || state.isAiThinking) {
+                state.hintSequence = null;
+                hintBar.classList.add('hidden');
+                return;
+            }
+
+            const bestSeq = chooseBestSequence('HUMAN', 'hard');
+            if (!bestSeq || bestSeq.path.length < 2) {
+                state.hintSequence = null;
+                hintBar.classList.add('hidden');
+                return;
+            }
+
+            state.hintSequence = bestSeq.path;
+            const stepsCount = bestSeq.path.length - 1;
+            const endPt = bestSeq.finalBall;
+
+            let explanation = '';
+            if (bestSeq.outcome === 'goal_human') {
+                explanation = `Ścieżka do GOLA w ${stepsCount} ${stepsCount === 1 ? 'kroku' : 'krokach'}! Podążaj za złotą linią.`;
+            } else if (stepsCount > 1) {
+                explanation = `Seria ${stepsCount} odbić! Przesuwa piłkę na pole (${endPt.x}, ${endPt.y}) i bezpiecznie oddaje turę.`;
+            } else {
+                explanation = `Bezpieczny ruch na pole (${endPt.x}, ${endPt.y}) – blokuje kontrę komputera.`;
+            }
+
+            document.getElementById('hint-text').textContent = explanation;
+            if (window.innerWidth > 640) {
+                hintBar.classList.remove('hidden');
+            } else {
+                hintBar.classList.add('hidden');
+            }
+        }
+
+        // --- SZTUCZNA INTELIGENCJA (3 POZIOMY: ŁATWY / ŚREDNI / TRUDNY) ---
+
+        function generateTurnSequences(startBall, baseEdges, attackerOwner, options = {}) {
+            const maxSequences = options.maxSequences || 260;
+            const maxDepth = options.maxDepth || 18;
+            const results = [];
+            const visitedStates = new Set();
+
+            function dfs(currBall, currEdges, path) {
+                if (results.length >= maxSequences) return;
+
+                const valid = getValidMoves(currBall.x, currBall.y, currEdges);
+                if (valid.length === 0) {
+                    results.push({
+                        path: [...path],
+                        finalBall: { ...currBall },
+                        edges: new Set(currEdges),
+                        outcome: 'dead_end'
+                    });
+                    return;
+                }
+
+                const targetY = attackerOwner === 'AI' ? BOT_GOAL_Y : TOP_GOAL_Y;
+                valid.sort((a, b) => Math.abs(a.y - targetY) - Math.abs(b.y - targetY));
+
+                for (const next of valid) {
+                    if (results.length >= maxSequences) return;
+
+                    const eKey = edgeKey(currBall.x, currBall.y, next.x, next.y);
+                    const bounces = hasAnyEdgeAtNode(next.x, next.y, currEdges);
+
+                    const nextEdges = new Set(currEdges);
+                    nextEdges.add(eKey);
+                    const nextPath = [...path, next];
+
+                    if (next.y === TOP_GOAL_Y) {
+                        results.push({ path: nextPath, finalBall: next, edges: nextEdges, outcome: 'goal_human' });
+                        continue;
+                    }
+                    if (next.y === BOT_GOAL_Y) {
+                        results.push({ path: nextPath, finalBall: next, edges: nextEdges, outcome: 'goal_ai' });
+                        continue;
+                    }
+
+                    if (bounces && nextPath.length <= maxDepth) {
+                        const stateSig = `${next.x},${next.y}:${nextEdges.size}`;
+                        if (!visitedStates.has(stateSig) || nextPath.length <= 4) {
+                            visitedStates.add(stateSig);
+                            dfs(next, nextEdges, nextPath);
+                        }
+                    } else if (!bounces) {
+                        const subValid = getValidMoves(next.x, next.y, nextEdges);
+                        results.push({
+                            path: nextPath,
+                            finalBall: next,
+                            edges: nextEdges,
+                            outcome: subValid.length === 0 ? 'dead_end' : 'normal'
+                        });
+                    }
+                }
+            }
+
+            dfs(startBall, baseEdges, [startBall]);
+            return results;
+        }
+
+        function evaluateBoardForAI(ball, edges, outcome, lastMoverOwner) {
+            if (outcome === 'goal_ai') return 100000;
+            if (outcome === 'goal_human') return -100000;
+            if (outcome === 'dead_end') {
+                return lastMoverOwner === 'AI' ? -95000 : 95000;
+            }
+
+            const yProgress = (ball.y - 6) * 18;
+            const distToGoalCenter = Math.abs(ball.x - 4);
+            let centerBonus = 0;
+            if (ball.y >= 9) {
+                centerBonus = (4 - distToGoalCenter) * 10;
+            } else if (ball.y <= 3) {
+                centerBonus = -(4 - distToGoalCenter) * 10;
+            }
+
+            const exits = getValidMoves(ball.x, ball.y, edges).length;
+            const mobilityScore = (exits - 4) * 3;
+
+            return yProgress + centerBonus + mobilityScore;
+        }
+
+        function chooseBestSequence(attackerOwner, difficulty) {
+            const isAI = attackerOwner === 'AI';
+            const opponentOwner = isAI ? 'HUMAN' : 'AI';
+
+            let searchOpts = { maxSequences: 300, maxDepth: 18 };
+            if (difficulty === 'easy') {
+                searchOpts = { maxSequences: 90, maxDepth: 2 };
+            } else if (difficulty === 'medium') {
+                searchOpts = { maxSequences: 150, maxDepth: 5 };
+            }
+
+            let sequences = generateTurnSequences(state.ball, state.edges, attackerOwner, searchOpts);
+
+            if (sequences.length === 0) {
+                sequences = generateTurnSequences(state.ball, state.edges, attackerOwner, { maxSequences: 220, maxDepth: 16 });
+            }
+            if (sequences.length === 0) return null;
+
+            const winningSeq = sequences.find(s => (isAI && s.outcome === 'goal_ai') || (!isAI && s.outcome === 'goal_human'));
+            if (winningSeq) return winningSeq;
+
+            const safeSequences = sequences.filter(s =>
+                s.outcome !== 'dead_end' &&
+                s.outcome !== (isAI ? 'goal_human' : 'goal_ai')
+            );
+            const pool = safeSequences.length > 0 ? safeSequences : sequences;
+
+            // 1. POZIOM ŁATWY
+            if (difficulty === 'easy') {
+                const nonSuicidalPool = pool.filter(seq => {
+                    const oppImmediate = getValidMoves(seq.finalBall.x, seq.finalBall.y, seq.edges);
+                    const oppGoalY = isAI ? TOP_GOAL_Y : BOT_GOAL_Y;
+                    const givesDirectGoal = oppImmediate.some(m => m.y === oppGoalY);
+                    const tooCloseToOwnGoal = isAI ? (seq.finalBall.y <= 2 && Math.abs(seq.finalBall.x - 4) <= 2) : false;
+                    return !givesDirectGoal && !tooCloseToOwnGoal;
+                });
+
+                const finalPool = nonSuicidalPool.length > 0 ? nonSuicidalPool : pool;
+
+                const scored = finalPool.map(seq => {
+                    const base = evaluateBoardForAI(seq.finalBall, seq.edges, seq.outcome, attackerOwner);
+                    const adjusted = isAI ? base : -base;
+                    const simplicityBonus = -(seq.path.length - 1) * 8;
+                    const noise = Math.random() * 52 - 26;
+                    return { seq, score: adjusted + simplicityBonus + noise };
+                });
+                scored.sort((a, b) => b.score - a.score);
+                const topN = scored.slice(0, Math.min(3, scored.length));
+                return topN[Math.floor(Math.random() * topN.length)].seq;
+            }
+
+            // 2. POZIOM ŚREDNI
+            if (difficulty === 'medium') {
+                const guardedPool = pool.filter(seq => {
+                    const oppImmediate = getValidMoves(seq.finalBall.x, seq.finalBall.y, seq.edges);
+                    const oppGoalY = isAI ? TOP_GOAL_Y : BOT_GOAL_Y;
+                    return !oppImmediate.some(m => m.y === oppGoalY);
+                });
+                const activePool = guardedPool.length > 0 ? guardedPool : pool;
+
+                const scored = activePool.map(seq => {
+                    const base = evaluateBoardForAI(seq.finalBall, seq.edges, seq.outcome, attackerOwner);
+                    const adjusted = isAI ? base : -base;
+                    return { seq, score: adjusted + (Math.random() * 14 - 7) };
+                });
+                scored.sort((a, b) => b.score - a.score);
+                return scored[0].seq;
+            }
+
+            // 3. POZIOM TRUDNY (2-warstwowy Minimax)
+            const preScored = pool.map(seq => {
+                const base = evaluateBoardForAI(seq.finalBall, seq.edges, seq.outcome, attackerOwner);
+                return { seq, quickScore: isAI ? base : -base };
+            });
+            preScored.sort((a, b) => b.quickScore - a.quickScore);
+            const candidates = preScored.slice(0, 26);
+
+            let bestCand = candidates[0].seq;
+            let bestMinimaxScore = -Infinity;
+
+            for (const cand of candidates) {
+                const seq = cand.seq;
+                const oppResponses = generateTurnSequences(seq.finalBall, seq.edges, opponentOwner, { maxSequences: 80, maxDepth: 16 });
+
+                if (oppResponses.length === 0) return seq;
+
+                let worstCaseForAttacker = Infinity;
+
+                for (const resp of oppResponses) {
+                    const aiEval = evaluateBoardForAI(resp.finalBall, resp.edges, resp.outcome, opponentOwner);
+                    const attackerEval = isAI ? aiEval : -aiEval;
+
+                    if (attackerEval < worstCaseForAttacker) {
+                        worstCaseForAttacker = attackerEval;
+                    }
+                    if (worstCaseForAttacker <= bestMinimaxScore) break;
+                }
+
+                const tieBreaker = -seq.path.length * 0.04;
+                const finalScore = worstCaseForAttacker + tieBreaker;
+
+                if (finalScore > bestMinimaxScore) {
+                    bestMinimaxScore = finalScore;
+                    bestCand = seq;
+                }
+            }
+
+            return bestCand;
+        }
+
+        function startAiTurn(token) {
+            state.isAiThinking = true;
+
+            setTimeout(() => {
+                if (token !== state.turnToken || state.gameOver || state.turnOwner !== 'AI') {
+                    return;
+                }
+
+                const diff = state.mode === 'learn' ? 'medium' : state.mode;
+                const chosen = chooseBestSequence('AI', diff);
+                if (!chosen || chosen.path.length < 2) {
+                    state.isAiThinking = false;
+                    return;
+                }
+
+                let stepIndex = 1;
+                function playNextAIStep() {
+                    if (token !== state.turnToken || state.gameOver || state.turnOwner !== 'AI') {
+                        return;
+                    }
+                    if (stepIndex >= chosen.path.length) {
+                        state.isAiThinking = false;
+                        return;
+                    }
+
+                    const nextPt = chosen.path[stepIndex];
+                    stepIndex++;
+                    executeStep(nextPt.x, nextPt.y, 'AI');
+
+                    if (token === state.turnToken && !state.gameOver && state.turnOwner === 'AI' && stepIndex < chosen.path.length) {
+                        setTimeout(playNextAIStep, 300);
+                    } else if (state.turnOwner === 'HUMAN' || state.gameOver) {
+                        state.isAiThinking = false;
+                    }
+                }
+
+                playNextAIStep();
+            }, 340);
+        }
+
+        // --- UI I KARTA KOŃCA RUNDY ---
+
+        function showGameOverModal(title, subtitle) {
+            const modal = document.getElementById('gameover-modal');
+            const titleEl = document.getElementById('gameover-title');
+            const subEl = document.getElementById('gameover-subtitle');
+            const scoreEl = document.getElementById('gameover-score');
+            const badgeEl = document.getElementById('gameover-badge');
+            const restartBtn = document.getElementById('gameover-restart-btn');
+
+            titleEl.textContent = title;
+            subEl.textContent = subtitle;
+
+            if (state.mode === 'learn') {
+                badgeEl.classList.add('hidden');
+                restartBtn.innerHTML = '<span>↻</span><span>Powtórz lekcję</span>';
+            } else {
+                badgeEl.classList.remove('hidden');
+                scoreEl.textContent = `${state.scores.player} : ${state.scores.ai}`;
+                restartBtn.innerHTML = '<span>↻</span><span>Zagraj jeszcze raz</span>';
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        function hideGameOverModal() {
+            document.getElementById('gameover-modal').classList.add('hidden');
+        }
+
+        function toggleHelpModal(show) {
+            const modal = document.getElementById('help-modal');
+            if (show) modal.classList.remove('hidden');
+            else modal.classList.add('hidden');
+        }
+
+        // --- RENDEROWANIE CANVAS ---
+
+        function resizeCanvas() {
+            const rect = wrapper.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+
+            geom.width = rect.width;
+            geom.height = rect.height;
+            geom.dpr = dpr;
+
+            canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+            canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+
+            const padX = geom.width < 480 ? 22 : 44;
+            const padY = geom.width < 480 ? 20 : 32;
+            const maxCellW = (geom.width - padX) / (COLS + 0.6);
+            const maxCellH = (geom.height - padY) / (BOT_GOAL_Y + 0.5);
+            geom.cellSize = Math.max(20, Math.floor(Math.min(maxCellW, maxCellH)));
+
+            const pitchPixelW = COLS * geom.cellSize;
+            const pitchPixelH = BOT_GOAL_Y * geom.cellSize;
+
+            geom.offsetX = Math.floor((geom.width - pitchPixelW) / 2);
+            geom.offsetY = Math.floor((geom.height - pitchPixelH) / 2);
+
+            draw();
+        }
+
+        function gridToPixel(gx, gy) {
+            return {
+                x: geom.offsetX + gx * geom.cellSize,
+                y: geom.offsetY + gy * geom.cellSize
+            };
+        }
+
+        function pixelToNearestGrid(px, py) {
+            return {
+                x: Math.round((px - geom.offsetX) / geom.cellSize),
+                y: Math.round((py - geom.offsetY) / geom.cellSize)
+            };
+        }
+
+        function draw() {
+            if (geom.width === 0 || geom.height === 0) return;
+
+            ctx.save();
+            ctx.scale(geom.dpr, geom.dpr);
+
+            // 1. Głęboka zieleń murawy (#2d7a42)
+            ctx.fillStyle = '#2d7a42';
+            ctx.fillRect(0, 0, geom.width, geom.height);
+
+            // 2. Zawsze widoczna siatka kropek na całej planszy
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.44)';
+            const startCol = -Math.ceil(geom.offsetX / geom.cellSize) - 1;
+            const endCol = COLS + Math.ceil((geom.width - geom.offsetX) / geom.cellSize) + 1;
+            const startRow = -Math.ceil(geom.offsetY / geom.cellSize) - 1;
+            const endRow = BOT_GOAL_Y + Math.ceil((geom.height - geom.offsetY) / geom.cellSize) + 1;
+
+            for (let gx = startCol; gx <= endCol; gx++) {
+                for (let gy = startRow; gy <= endRow; gy++) {
+                    const pt = gridToPixel(gx, gy);
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, 1.45, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // 3. Grube białe linie konturu boiska i bramek
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(3.5, Math.min(4.5, geom.cellSize * 0.09));
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            const outline = [
+                [3, 1], [3, 0], [5, 0], [5, 1],
+                [8, 1], [8, 11], [5, 11], [5, 12],
+                [3, 12], [3, 11], [0, 11], [0, 1], [3, 1]
+            ];
+            ctx.beginPath();
+            outline.forEach(([gx, gy], idx) => {
+                const p = gridToPixel(gx, gy);
+                if (idx === 0) ctx.moveTo(p.x, p.y);
+                else ctx.lineTo(p.x, p.y);
+            });
+            ctx.stroke();
+
+            // 4. Oznaczenia #2 (góra - AI) oraz #1 (dół - Gracz)
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `800 ${Math.max(15, Math.floor(geom.cellSize * 0.44))}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            const label2Pos = gridToPixel(6, 0.45);
+            ctx.fillText('#2', label2Pos.x, label2Pos.y);
+
+            const label1Pos = gridToPixel(6, 11.55);
+            ctx.fillText('#1', label1Pos.x, label1Pos.y);
+
+            // 5. Linie bazowe w trybie Nauki
+            if (state.mode === 'learn') {
+                const lesson = LESSONS[state.lessonIndex];
+                if (lesson.edges.length > 0) {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+                    ctx.lineWidth = 2.4;
+                    ctx.beginPath();
+                    for (const [x1, y1, x2, y2] of lesson.edges) {
+                        const p1 = gridToPixel(x1, y1);
+                        const p2 = gridToPixel(x2, y2);
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                    }
+                    ctx.stroke();
+                }
+            }
+
+            // 6. Zagrane odcinki linii (z wyraźnym pogrubieniem ostatniego ruchu i bieżącej serii)
+            if (state.moveHistory.length > 0) {
+                const lastSeg = state.moveHistory[state.moveHistory.length - 1];
+                const activeTurnId = lastSeg.turnId;
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let i = 0; i < state.moveHistory.length; i++) {
+                    const seg = state.moveHistory[i];
+                    if (seg.turnId === activeTurnId) continue;
+                    const p1 = gridToPixel(seg.from.x, seg.from.y);
+                    const p2 = gridToPixel(seg.to.x, seg.to.y);
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                }
+                ctx.stroke();
+
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                for (let i = 0; i < state.moveHistory.length; i++) {
+                    const seg = state.moveHistory[i];
+                    if (seg.turnId !== activeTurnId) continue;
+                    const p1 = gridToPixel(seg.from.x, seg.from.y);
+                    const p2 = gridToPixel(seg.to.x, seg.to.y);
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                }
+                ctx.stroke();
+
+                ctx.save();
+                const lp1 = gridToPixel(lastSeg.from.x, lastSeg.from.y);
+                const lp2 = gridToPixel(lastSeg.to.x, lastSeg.to.y);
+                ctx.shadowColor = 'rgba(255, 255, 255, 0.8)';
+                ctx.shadowBlur = 7;
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(lp1.x, lp1.y);
+                ctx.lineTo(lp2.x, lp2.y);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 7. Złota ścieżka podpowiedzi (stały przełącznik WŁ. lub lekcja treningowa)
+            if (state.hintSequence && state.hintSequence.length > 1) {
+                ctx.save();
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = Math.max(3, geom.cellSize * 0.075);
+                ctx.setLineDash([6, 5]);
+                ctx.beginPath();
+                state.hintSequence.forEach((pt, idx) => {
+                    const p = gridToPixel(pt.x, pt.y);
+                    if (idx === 0) ctx.moveTo(p.x, p.y);
+                    else ctx.lineTo(p.x, p.y);
+                });
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                for (let i = 1; i < state.hintSequence.length; i++) {
+                    const pt = state.hintSequence[i];
+                    const p = gridToPixel(pt.x, pt.y);
+                    const isLast = i === state.hintSequence.length - 1;
+
+                    ctx.fillStyle = isLast ? '#fbbf24' : '#fde68a';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, isLast ? geom.cellSize * 0.16 : geom.cellSize * 0.12, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    if (state.hintSequence.length > 2) {
+                        ctx.fillStyle = '#1e293b';
+                        ctx.font = `800 ${Math.max(9, Math.floor(geom.cellSize * 0.22))}px Inter, sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(i.toString(), p.x, p.y);
+                    }
+                }
+                ctx.restore();
+            }
+
+            // 8. Wskaźniki dostępnych ruchów w turze człowieka
+            if (!state.gameOver && state.turnOwner === 'HUMAN' && !state.isAiThinking) {
+                const validMoves = getValidMoves(state.ball.x, state.ball.y);
+                const ballPx = gridToPixel(state.ball.x, state.ball.y);
+
+                for (const m of validMoves) {
+                    const mPx = gridToPixel(m.x, m.y);
+                    const isHovered = state.hoverNode && state.hoverNode.x === m.x && state.hoverNode.y === m.y;
+                    const bounces = hasAnyEdgeAtNode(m.x, m.y);
+
+                    if (isHovered) {
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+                        ctx.lineWidth = 2.5;
+                        ctx.beginPath();
+                        ctx.moveTo(ballPx.x, ballPx.y);
+                        ctx.lineTo(mPx.x, mPx.y);
+                        ctx.stroke();
+                    }
+
+                    ctx.beginPath();
+                    const r = isHovered ? geom.cellSize * 0.17 : geom.cellSize * 0.11;
+                    ctx.arc(mPx.x, mPx.y, r, 0, Math.PI * 2);
+                    ctx.fillStyle = isHovered
+                        ? '#ffffff'
+                        : (bounces ? 'rgba(253, 224, 71, 0.58)' : 'rgba(255, 255, 255, 0.36)');
+                    ctx.fill();
+                }
+            }
+
+            // 9. Piłka
+            const currentBallPx = gridToPixel(state.ball.x, state.ball.y);
+            ctx.save();
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.92)';
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(currentBallPx.x, currentBallPx.y, Math.max(5.5, geom.cellSize * 0.15), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.restore();
+        }
+
+        // --- OBSŁUGA DOTYKU / MYSZY / KLAWIATURY ---
+
+        function getPointerCoords(e) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top
+            };
+        }
+
+        function handleBoardTap(pos) {
+            if (state.gameOver || state.turnOwner !== 'HUMAN' || state.isAiThinking) return;
+
+            const validMoves = getValidMoves(state.ball.x, state.ball.y);
+            if (validMoves.length === 0) return;
+
+            let nearestMove = null;
+            let minDist = Infinity;
+
+            for (const m of validMoves) {
+                const mPx = gridToPixel(m.x, m.y);
+                const dist = Math.hypot(pos.x - mPx.x, pos.y - mPx.y);
+                if (dist < minDist) {
+                    minDist = dist;
+                    nearestMove = m;
+                }
+            }
+
+            if (nearestMove && minDist <= geom.cellSize * 0.68) {
+                executeStep(nearestMove.x, nearestMove.y, 'HUMAN');
+                return;
+            }
+
+            const ballPx = gridToPixel(state.ball.x, state.ball.y);
+            const dxPx = pos.x - ballPx.x;
+            const dyPx = pos.y - ballPx.y;
+            const distFromBall = Math.hypot(dxPx, dyPx);
+
+            if (distFromBall > geom.cellSize * 0.22 && distFromBall < geom.cellSize * 2.2) {
+                const stepX = Math.abs(dxPx) > geom.cellSize * 0.30 ? Math.sign(dxPx) : 0;
+                const stepY = Math.abs(dyPx) > geom.cellSize * 0.30 ? Math.sign(dyPx) : 0;
+                const targetX = state.ball.x + stepX;
+                const targetY = state.ball.y + stepY;
+                if (isValidStep(state.ball.x, state.ball.y, targetX, targetY)) {
+                    executeStep(targetX, targetY, 'HUMAN');
+                }
+            }
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+            e.preventDefault();
+            const pos = getPointerCoords(e);
+            handleBoardTap(pos);
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            if (e.pointerType !== 'mouse') return;
+            if (state.gameOver || state.turnOwner !== 'HUMAN' || state.isAiThinking) {
+                if (state.hoverNode) {
+                    state.hoverNode = null;
+                    draw();
+                }
+                return;
+            }
+            const pos = getPointerCoords(e);
+            const grid = pixelToNearestGrid(pos.x, pos.y);
+            const targetPx = gridToPixel(grid.x, grid.y);
+            const dist = Math.hypot(pos.x - targetPx.x, pos.y - targetPx.y);
+
+            if (dist <= geom.cellSize * 0.45 && isValidStep(state.ball.x, state.ball.y, grid.x, grid.y)) {
+                if (!state.hoverNode || state.hoverNode.x !== grid.x || state.hoverNode.y !== grid.y) {
+                    state.hoverNode = { x: grid.x, y: grid.y };
+                    draw();
+                }
+            } else if (state.hoverNode) {
+                state.hoverNode = null;
+                draw();
+            }
+        });
+
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'h') { togglePersistentHint(); return; }
+            if (key === 'n') { handleRestartButton(); return; }
+            if (key === 'u' || key === 'backspace') { undoSingleStep(); return; }
+
+            if (state.gameOver || state.turnOwner !== 'HUMAN' || state.isAiThinking) return;
+
+            const dir = DIRECTIONS.find(d => d.key === key);
+            if (dir) {
+                const nx = state.ball.x + dir.dx;
+                const ny = state.ball.y + dir.dy;
+                if (isValidStep(state.ball.x, state.ball.y, nx, ny)) {
+                    executeStep(nx, ny, 'HUMAN');
+                }
+            }
+        });
+
+        // --- START APLIKACJI ---
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = function () {
+            setMode('medium');
+            resetRound(true);
+            resizeCanvas();
+        };
+    </script>
+</body>
+</html>
