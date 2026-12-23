@@ -192,7 +192,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 
     <footer class="schedule-footer">
       <button type="button" id="favoriteButton" class="install-button">Dodaj do ulubionych</button>
-      <span class="last-updated">Aktualizacja: 21 grudnia 2026</span>
+      <span class="last-updated">Aktualizacja: 23 grudnia 2026</span>
     </footer>
   </main>
   <script>
@@ -211,8 +211,9 @@ const weekends = [
   { id: 6, date: '2–3 stycznia' },
   { id: 7, date: '16–17 stycznia' },
   { id: 8, date: '30–31 stycznia' },
-  { id: 9, date: '6–7 lutego' },
-  { id: 10, date: '13–14 lutego' }
+  { id: 9, date: '6–7 lutego (E) — sesja egzaminacyjna' },
+  { id: 10, date: '13–14 lutego (E) — sesja egzaminacyjna' },
+  { id: 11, date: '15–28 lutego (P) — sesja poprawkowa' }
 ];
 
 const t = {
@@ -366,6 +367,15 @@ function getDays(id) {
           item('Psychopatologia', 'dr M. Kornatowski', '17:45 – 20:00', 'green', 8, 8)
         ]},
         { day: 'Niedziela', classes: [] }
+      ];
+    case 10:
+      return [
+        { day: 'Sobota', classes: [ item('Sesja egzaminacyjna (E)', '', 'cały dzień', 'red', 1, 1) ]},
+        { day: 'Niedziela', classes: [ item('Sesja egzaminacyjna (E)', '', 'cały dzień', 'red', 1, 1) ]}
+      ];
+    case 11:
+      return [
+        { day: '15–28 lutego', classes: [ item('Sesja poprawkowa (P)', '', 'cały okres', 'red', 1, 1) ]}
       ];
     default:
       return [];
