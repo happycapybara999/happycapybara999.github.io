@@ -92,7 +92,7 @@ button:not(.weekend-toggle):not(.day-toggle):not(.theme-toggle):hover { backgrou
 
 .weekend-toggle div span { color: #7a838c; font-size: 13px; font-weight: 450; }
 .chevron-box { width: 28px; height: 28px; display: grid; place-items: center; color: #929aa2; }
-.weekend-content { padding: 0 16px 16px; border-top: 1px solid #f0f2f3; }
+.weekend-content { padding: 0 16px 16px; border-top: 1px solid #e3e7ea; }
 .day-section { margin-top: 16px; padding-top: 0; border-top: 0; }
 .day-section:first-child { margin-top: 16px; padding-top: 0; }
 .day-toggle { width: 100%; height: 40px; margin-bottom: 0; padding: 0; display: flex; align-items: center; border-radius: 8px; color: #7a838c; background: transparent; text-align: left; }
@@ -366,16 +366,16 @@ function getDays(id) {
           item('Psychologia ekonomiczna', 'dr B. Kowańska · T-12', '11:10 – 14:10', 'orange', 5, 5),
           item('Psychopatologia', 'dr M. Kornatowski', '17:45 – 20:00', 'green', 8, 8)
         ]},
-        { day: 'Niedziela', classes: [ item('Sesja egzaminacyjna (E)', '', 'cały dzień', 'red', 1, 1) ]}
+        { day: 'Niedziela', classes: [ item('Sesja egzaminacyjna', '', 'cały dzień', 'red', null, null) ]}
       ];
     case 10:
       return [
-        { day: 'Sobota', classes: [ item('Sesja egzaminacyjna (E)', '', 'cały dzień', 'red', 1, 1) ]},
-        { day: 'Niedziela', classes: [ item('Sesja egzaminacyjna (E)', '', 'cały dzień', 'red', 1, 1) ]}
+        { day: 'Sobota', classes: [ item('Sesja egzaminacyjna', '', 'cały dzień', 'red', null, null) ]},
+        { day: 'Niedziela', classes: [ item('Sesja egzaminacyjna', '', 'cały dzień', 'red', null, null) ]}
       ];
     case 11:
       return [
-        { day: '15–28 lutego', classes: [ item('Sesja poprawkowa (P)', '', 'cały okres', 'red', 1, 1) ]}
+        { day: '15–28 lutego', classes: [ item('Sesja poprawkowa', '', 'cały okres', 'red', null, null) ]}
       ];
     default:
       return [];
@@ -447,8 +447,8 @@ function withBreaks(classes) {
 function renderClass(x, id, day, dateText) {
   const active = classActive(dateText, day, x.time);
   const past = classPast(dateText, day, x.time);
-  const sundayLecture = day === 'Niedziela';
-  const saturdayExercise = day === 'Sobota';
+  const sundayLecture = day === 'Niedziela' && x.sessionNumber != null;
+  const saturdayExercise = day === 'Sobota' && x.sessionNumber != null;
 
   return `<article class="class-card ${x.color}${active ? ' is-active' : ''}${past ? ' is-past' : ''}">
     <time>${x.time}</time>
@@ -459,7 +459,7 @@ function renderClass(x, id, day, dateText) {
           <h4>${x.subject}</h4>
           ${sundayLecture ? '<span class="lecture-badge" data-tooltip="Wykład" aria-label="Wykład">W</span>' : ''}
           ${saturdayExercise ? '<span class="exercise-badge session-badge" data-tooltip="Ćwiczenia" aria-label="Ćwiczenia">ĆW</span>' : ''}
-          <span class="session-badge ${saturdayExercise ? 'exercise-session' : ''}" aria-label="Spotkanie ${x.sessionNumber} z ${x.totalSessions}">${x.sessionNumber}/${x.totalSessions}</span>
+          ${x.sessionNumber != null ? `<span class="session-badge ${saturdayExercise ? 'exercise-session' : ''}" aria-label="Spotkanie ${x.sessionNumber} z ${x.totalSessions}">${x.sessionNumber}/${x.totalSessions}</span>` : ''}
         </div>
       </div>
       <p>${x.teacher}</p>
