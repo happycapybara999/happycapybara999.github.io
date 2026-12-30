@@ -165,7 +165,7 @@
             cursor: not-allowed;
         }
 
-        /* Mechanical sliding ticker viewport & track for "Cofnij" and "Nowa" */
+        /* Mechanical sliding ticker viewport & track for "Nowa" and "Cofnij" */
         .slot-viewport {
             position: relative;
             width: 100%;
@@ -304,6 +304,12 @@
             gap: var(--ds-gap);
         }
 
+        .btn-row-2 {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: var(--ds-gap);
+        }
+
         .option-btn {
             height: 40px;
             padding: 0 var(--ds-gap);
@@ -321,6 +327,32 @@
             background-color: var(--ds-white);
             color: var(--ds-black);
             border-color: var(--ds-white);
+        }
+
+        .confirm-btn-primary {
+            height: 40px;
+            padding: 0 var(--ds-gap);
+            background-color: var(--ds-white);
+            color: var(--ds-black);
+            border: var(--ds-border);
+            font-family: var(--ds-font);
+            font-size: var(--font-md);
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .confirm-btn-secondary {
+            height: 40px;
+            padding: 0 var(--ds-gap);
+            background-color: var(--ds-black);
+            color: var(--ds-white);
+            border: var(--ds-border);
+            font-family: var(--ds-font);
+            font-size: var(--font-md);
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
         }
 
         /* Rectangular sliding toggle switch with equal inner padding (4px) and #2d7a42 ON track */
@@ -417,7 +449,7 @@
         <canvas id="soccerCanvas"></canvas>
     </main>
 
-    <!-- Settings bottom-sheet modal (closed via bottom-bar chevron toggle or backdrop tap) -->
+    <!-- Settings bottom-sheet modal -->
     <section id="settings-modal" class="modal-sheet is-closed" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
         <div class="ds-modal-card">
             <div class="ds-modal-header">
@@ -455,6 +487,26 @@
         </div>
     </section>
 
+    <!-- New game confirmation bottom-sheet modal (anti-missclick) -->
+    <section id="confirm-new-modal" class="modal-sheet is-closed" role="dialog" aria-modal="true" aria-labelledby="confirm-new-title" aria-hidden="true">
+        <div class="ds-modal-card">
+            <div class="ds-modal-header">
+                <div class="ds-modal-header-inner">
+                    <h2 id="confirm-new-title" class="modal-title">Nowa gra</h2>
+                </div>
+            </div>
+            <div class="ds-modal-body">
+                <div class="ds-modal-body-inner">
+                    <div class="setting-label">Czy na pewno chcesz rozpocząć nową grę?</div>
+                    <div class="btn-row-2">
+                        <button type="button" id="confirm-new-cancel" class="confirm-btn-secondary">Anuluj</button>
+                        <button type="button" id="confirm-new-accept" class="confirm-btn-primary">Rozpocznij</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
     <!-- Game Over bottom-sheet modal (no action buttons; bottom bar remains active) -->
     <section id="gameover-modal" class="modal-sheet is-closed" role="dialog" aria-modal="true" aria-labelledby="gameover-title" aria-hidden="true">
         <div class="ds-modal-card">
@@ -474,28 +526,13 @@
         </div>
     </section>
 
-    <!-- Fixed bottom navigation bar: Cofnij, Nowa, and Chevron menu toggle -->
+    <!-- Fixed bottom navigation bar: Menu chevron (left), Nowa, Cofnij (right) -->
     <footer id="bottom-bar">
         <div class="nav-inner">
-            <button type="button" id="btn-undo" class="nav-btn" disabled>
-                <span class="slot-viewport">
-                    <span id="track-undo" class="slot-track">
-                        <span class="slot-item">
-                            <svg class="icon-svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="square" stroke-linejoin="miter">
-                                <polyline points="84 132 36 84 84 36"></polyline>
-                                <path d="M84,200h88a52,52,0,0,0,0-104H36"></path>
-                            </svg>
-                            <span>Cofnij</span>
-                        </span>
-                        <span class="slot-item slot-item-incoming" aria-hidden="true">
-                            <svg class="icon-svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="square" stroke-linejoin="miter">
-                                <polyline points="84 132 36 84 84 36"></polyline>
-                                <path d="M84,200h88a52,52,0,0,0,0-104H36"></path>
-                            </svg>
-                            <span>Cofnij</span>
-                        </span>
-                    </span>
-                </span>
+            <button type="button" id="btn-menu" class="nav-icon-btn" aria-label="Ustawienia" aria-expanded="false">
+                <svg class="icon-svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="square" stroke-linejoin="miter">
+                    <polyline points="48 160 128 80 208 160"></polyline>
+                </svg>
             </button>
 
             <button type="button" id="btn-new" class="nav-btn">
@@ -523,10 +560,25 @@
                 </span>
             </button>
 
-            <button type="button" id="btn-menu" class="nav-icon-btn" aria-label="Ustawienia" aria-expanded="false">
-                <svg class="icon-svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="square" stroke-linejoin="miter">
-                    <polyline points="48 160 128 80 208 160"></polyline>
-                </svg>
+            <button type="button" id="btn-undo" class="nav-btn" disabled>
+                <span class="slot-viewport">
+                    <span id="track-undo" class="slot-track">
+                        <span class="slot-item">
+                            <svg class="icon-svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="square" stroke-linejoin="miter">
+                                <polyline points="84 132 36 84 84 36"></polyline>
+                                <path d="M84,200h88a52,52,0,0,0,0-104H36"></path>
+                            </svg>
+                            <span>Cofnij</span>
+                        </span>
+                        <span class="slot-item slot-item-incoming" aria-hidden="true">
+                            <svg class="icon-svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="square" stroke-linejoin="miter">
+                                <polyline points="84 132 36 84 84 36"></polyline>
+                                <path d="M84,200h88a52,52,0,0,0,0-104H36"></path>
+                            </svg>
+                            <span>Cofnij</span>
+                        </span>
+                    </span>
+                </span>
             </button>
         </div>
     </footer>
@@ -638,33 +690,28 @@
             function buildBoundaryEdges() {
                 const s = new Set();
 
-                // Top goal line (open between x = 3 and x = 5)
                 for (let x = MIN_X; x < MAX_X; x++) {
                     if (x < GOAL_L || x >= GOAL_R) {
                         s.add(edgeKey(x, MIN_Y, x + 1, MIN_Y));
                     }
                 }
-                // Top goalposts & back line
                 s.add(edgeKey(GOAL_L, MIN_Y, GOAL_L, TOP_GOAL_Y));
                 s.add(edgeKey(GOAL_R, MIN_Y, GOAL_R, TOP_GOAL_Y));
                 for (let x = GOAL_L; x < GOAL_R; x++) {
                     s.add(edgeKey(x, TOP_GOAL_Y, x + 1, TOP_GOAL_Y));
                 }
 
-                // Bottom goal line (open between x = 3 and x = 5)
                 for (let x = MIN_X; x < MAX_X; x++) {
                     if (x < GOAL_L || x >= GOAL_R) {
                         s.add(edgeKey(x, MAX_Y, x + 1, MAX_Y));
                     }
                 }
-                // Bottom goalposts & back line
                 s.add(edgeKey(GOAL_L, MAX_Y, GOAL_L, BOT_GOAL_Y));
                 s.add(edgeKey(GOAL_R, MAX_Y, GOAL_R, BOT_GOAL_Y));
                 for (let x = GOAL_L; x < GOAL_R; x++) {
                     s.add(edgeKey(x, BOT_GOAL_Y, x + 1, BOT_GOAL_Y));
                 }
 
-                // Left & right touchlines
                 for (let y = MIN_Y; y < MAX_Y; y++) {
                     s.add(edgeKey(MIN_X, y, MIN_X, y + 1));
                     s.add(edgeKey(MAX_X, y, MAX_X, y + 1));
@@ -690,13 +737,10 @@
 
                 if (edgeSet.has(edgeKey(x1, y1, x2, y2))) return false;
 
-                // Disallow sliding along outer pitch boundaries outside goal mouths
                 if ((x1 === MIN_X && x2 === MIN_X) || (x1 === MAX_X && x2 === MAX_X)) return false;
                 if (y1 === MIN_Y && y2 === MIN_Y && (x1 < GOAL_L || x2 < GOAL_L || x1 > GOAL_R || x2 > GOAL_R)) return false;
                 if (y1 === MAX_Y && y2 === MAX_Y && (x1 < GOAL_L || x2 < GOAL_L || x1 > GOAL_R || x2 > GOAL_R)) return false;
 
-                // Diagonal shots directly from goalposts (x = 3 or x = 5) into goal interior are allowed;
-                // entering goal mouth from outside x = 3..5 is blocked.
                 if (y2 === TOP_GOAL_Y && y1 === MIN_Y) {
                     if (x1 < GOAL_L || x1 > GOAL_R) return false;
                 }
@@ -788,6 +832,11 @@
                 btn.innerHTML = expanded ? CHEVRON_DOWN_SVG : CHEVRON_UP_SVG;
             }
 
+            function isModalOpen(modalId) {
+                const modal = document.getElementById(modalId);
+                return modal ? !modal.classList.contains('is-closed') : false;
+            }
+
             function setModalOpen(modalId, open) {
                 const modal = document.getElementById(modalId);
                 if (!modal) return;
@@ -806,13 +855,25 @@
                     setModalOpen('settings-modal', false);
                     return;
                 }
-                const modal = document.getElementById('settings-modal');
-                const isClosed = modal.classList.contains('is-closed');
-                const open = (typeof show === 'boolean') ? show : isClosed;
+                const open = (typeof show === 'boolean') ? show : !isModalOpen('settings-modal');
                 if (open) {
                     setModalOpen('gameover-modal', false);
+                    setModalOpen('confirm-new-modal', false);
                 }
                 setModalOpen('settings-modal', open);
+            }
+
+            function openConfirmNew() {
+                setModalOpen('settings-modal', false);
+                setModalOpen('gameover-modal', false);
+                setModalOpen('confirm-new-modal', true);
+            }
+
+            function closeConfirmNew() {
+                setModalOpen('confirm-new-modal', false);
+                if (state.gameOver && state.result !== 'loss') {
+                    setModalOpen('gameover-modal', true);
+                }
             }
 
             function setDifficulty(diff) {
@@ -1049,7 +1110,7 @@
             }
 
             /* ==========================================================================
-               MECHANICAL SLIDE TICKER ANIMATION FOR "COFNIJ" AND "NOWA" ONLY
+               MECHANICAL SLIDE TICKER ANIMATION FOR "NOWA" AND "COFNIJ" ONLY
                ========================================================================== */
             function triggerTickerAnim(trackEl) {
                 if (!trackEl) return;
@@ -1087,9 +1148,7 @@
 
             function updateButtons() {
                 document.getElementById('btn-undo').disabled = state.history.length === 0;
-                const settingsModal = document.getElementById('settings-modal');
-                const settingsOpen = settingsModal ? !settingsModal.classList.contains('is-closed') : false;
-                syncMenuButton(settingsOpen);
+                syncMenuButton(isModalOpen('settings-modal'));
             }
 
             function showGameOver(outcome) {
@@ -1097,6 +1156,7 @@
                 document.getElementById('gameover-outcome').textContent = outcome;
                 document.getElementById('gameover-score').textContent = 'Ty ' + state.scores.player + ' : ' + state.scores.ai + ' Komputer';
                 setModalOpen('settings-modal', false);
+                setModalOpen('confirm-new-modal', false);
                 setModalOpen('gameover-modal', true);
             }
 
@@ -1120,11 +1180,33 @@
                 if (resetScores) {
                     state.scores = { player: 0, ai: 0 };
                 }
+                setModalOpen('confirm-new-modal', false);
                 hideGameOver();
                 updateButtons();
                 toggleSettings(false);
                 recomputeHint();
                 draw();
+            }
+
+            function performNewGameWithAnimation() {
+                triggerTickerAnim(document.getElementById('track-new'));
+                resetGame(false);
+            }
+
+            function handleNewGameClick() {
+                const hasStartedMatch = state.history.length > 0;
+                const isNotLost = !(state.gameOver && state.result === 'loss');
+
+                if (hasStartedMatch && isNotLost) {
+                    if (isModalOpen('confirm-new-modal')) {
+                        closeConfirmNew();
+                    } else {
+                        openConfirmNew();
+                    }
+                    return;
+                }
+
+                performNewGameWithAnimation();
             }
 
             function finishGame(resultType, outcome, rec) {
@@ -1237,6 +1319,7 @@
                 triggerTickerAnim(document.getElementById('track-undo'));
                 state.turnToken++;
                 state.aiBusy = false;
+                setModalOpen('confirm-new-modal', false);
 
                 if (state.gameOver) {
                     state.gameOver = false;
@@ -1336,11 +1419,9 @@
                 ctx.setTransform(geom.dpr, 0, 0, geom.dpr, 0, 0);
                 ctx.globalAlpha = 1;
 
-                // 1. Solid #2d7a42 pitch background across entire canvas (including goal interiors)
                 ctx.fillStyle = '#2d7a42';
                 ctx.fillRect(0, 0, w, h);
 
-                // 2. Full-bleed semi-transparent white dot grid aligned to gridToPx(gx, gy)
                 ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
                 const dotR = Math.max(1.2, cs * 0.035);
                 const minGx = Math.floor(-geom.ox / cs) - 1;
@@ -1357,7 +1438,6 @@
                     }
                 }
 
-                // 3. Solid #ffffff pitch boundary, open goals, and goalposts (no dashed lines)
                 ctx.strokeStyle = '#ffffff';
                 ctx.lineWidth = Math.max(1.5, cs * 0.042);
                 ctx.lineJoin = 'miter';
@@ -1386,7 +1466,6 @@
                 ctx.closePath();
                 ctx.stroke();
 
-                // 4. Goal labels (#2 top, #1 bottom) in solid #ffffff
                 ctx.fillStyle = '#ffffff';
                 ctx.font = '700 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
                 ctx.textAlign = 'left';
@@ -1396,7 +1475,6 @@
                 ctx.fillText('#2', lblTop.x, lblTop.y);
                 ctx.fillText('#1', lblBot.x, lblBot.y);
 
-                // 5. Drawn move lines (final segment smoothly tapered from 1.8px to 3.0px)
                 for (let i = 0; i < state.drawnEdges.length; i++) {
                     const seg = state.drawnEdges[i];
                     const a = gridToPx(seg.from.x, seg.from.y);
@@ -1409,8 +1487,8 @@
                         const len = Math.hypot(dx, dy) || 1;
                         const nx = -dy / len;
                         const ny = dx / len;
-                        const r0 = 0.9; // 1.8px width
-                        const r1 = 1.5; // 3.0px width near ball
+                        const r0 = 0.9;
+                        const r1 = 1.5;
 
                         ctx.fillStyle = '#ffffff';
                         ctx.beginPath();
@@ -1431,7 +1509,6 @@
                     }
                 }
 
-                // 6. Safe numbered hint path (earliest step wins on overlapping coordinates)
                 if (state.hintsEnabled && state.hintPath && state.hintPath.length > 1 && !state.gameOver && state.turn === 'HUMAN') {
                     ctx.strokeStyle = '#94a3b8';
                     ctx.lineWidth = 1.8;
@@ -1475,7 +1552,6 @@
                     }
                 }
 
-                // 7. Valid move indicators (opacity allowed only on move/hint dots and red danger dots)
                 if (!state.gameOver && state.turn === 'HUMAN' && !state.aiBusy) {
                     const moves = getValidMoves(state.ball.x, state.ball.y, state.edges);
                     for (let i = 0; i < moves.length; i++) {
@@ -1498,7 +1574,6 @@
                     }
                 }
 
-                // 8. Solid opaque #ffffff ball
                 const bp = gridToPx(state.ball.x, state.ball.y);
                 ctx.fillStyle = '#ffffff';
                 ctx.beginPath();
@@ -1543,8 +1618,12 @@
             canvas.addEventListener('pointerdown', function (e) {
                 if (e.pointerType === 'mouse' && e.button !== 0) return;
                 e.preventDefault();
-                if (!document.getElementById('settings-modal').classList.contains('is-closed')) {
+                if (isModalOpen('settings-modal')) {
                     toggleSettings(false);
+                    return;
+                }
+                if (isModalOpen('confirm-new-modal')) {
+                    closeConfirmNew();
                     return;
                 }
                 handleCanvasTap(e.clientX, e.clientY);
@@ -1583,17 +1662,16 @@
                 }
             });
 
-            // Bottom bar & settings controls ("Cofnij" and "Nowa" slide via ticker; "#btn-menu" toggles without animation)
-            document.getElementById('btn-undo').addEventListener('click', undoMove);
-            document.getElementById('btn-new').addEventListener('click', function () {
-                triggerTickerAnim(document.getElementById('track-new'));
-                resetGame(false);
-            });
             document.getElementById('btn-menu').addEventListener('click', function () {
                 if (!isMenuDisabled()) {
                     toggleSettings();
                 }
             });
+            document.getElementById('btn-new').addEventListener('click', handleNewGameClick);
+            document.getElementById('btn-undo').addEventListener('click', undoMove);
+
+            document.getElementById('confirm-new-cancel').addEventListener('click', closeConfirmNew);
+            document.getElementById('confirm-new-accept').addEventListener('click', performNewGameWithAnimation);
 
             document.getElementById('diff-easy').addEventListener('click', function () { setDifficulty('easy'); });
             document.getElementById('diff-medium').addEventListener('click', function () { setDifficulty('medium'); });
@@ -1612,7 +1690,6 @@
 
             window.addEventListener('resize', resizeCanvas);
 
-            // Boot
             loadSettings();
             resetGame(true);
             resizeCanvas();
