@@ -646,7 +646,7 @@
                 history: [],
                 scores: { player: 0, ai: 0 },
                 gameOver: false,
-                result: null,         // null | 'win' | 'loss' | 'draw'
+                result: null,         // null | 'win' | 'loss'
                 aiBusy: false,
                 turnToken: 0,
                 hoverNode: null,
@@ -963,7 +963,7 @@
 
                 if (seq.outcome === 'BOT_GOAL') return isAI ? 120000 : -120000;
                 if (seq.outcome === 'TOP_GOAL') return isAI ? -120000 : 120000;
-                if (seq.outcome === 'STUCK') return -110000;
+                if (seq.outcome === 'STUCK') return isAI ? -110000 : 110000;
 
                 const x = seq.endX;
                 const y = seq.endY;
@@ -976,10 +976,21 @@
                 if (!isAI && y >= 9 && x >= 2 && x <= 6) score -= 55;
 
                 const exits = getValidMoves(x, y, seq.edgeSet).length;
-                if (exits === 1) score -= 24;
+                if (exits === 1) score -= 28;
                 else if (exits >= 4) score += 10;
 
                 return score;
+            }
+
+            function oppCanForceLossOrTrap(startX, startY, edgeSet, depthLimit, seqLimit) {
+                const oppSeqs = generateTurnSequences(startX, startY, edgeSet, depthLimit, seqLimit, 'AI');
+                for (let i = 0; i < oppSeqs.length; i++) {
+                    const rep = oppSeqs[i];
+                    if (rep.outcome === 'BOT_GOAL') return true;
+                    if (rep.outcome === 'STUCK') return true;
+                    if (getValidMoves(rep.endX, rep.endY, rep.edgeSet).length === 0) return true;
+                }
+                return false;
             }
 
             function isMoveLethalForHuman(nx, ny) {
@@ -990,14 +1001,29 @@
                 const bounce = hasEdgeAt(nx, ny, state.edges);
                 testEdges.add(edgeKey(state.ball.x, state.ball.y, nx, ny));
 
-                if (getValidMoves(nx, ny, testEdges).length === 0) return true;
+                const nextMoves = getValidMoves(nx, ny, testEdges);
+                if (nextMoves.length === 0) return true;
 
                 if (!bounce) {
-                    const oppReplies = generateTurnSequences(nx, ny, testEdges, 8, 120, 'AI');
-                    for (let i = 0; i < oppReplies.length; i++) {
-                        if (oppReplies[i].outcome === 'BOT_GOAL') return true;
+                    if (oppCanForceLossOrTrap(nx, ny, testEdges, 10, 220)) return true;
+                } else {
+                    // Even on a bounce continuation, check if any continuation leads straight into a trap/loss
+                    let anySafeContinuation = false;
+                    for (let i = 0; i < nextMoves.length; i++) {
+                        const m2 = nextMoves[i];
+                        if (m2.y === BOT_GOAL_Y) continue;
+                        const e2 = new Set(testEdges);
+                        const b2 = hasEdgeAt(m2.x, m2.y, testEdges);
+                        e2.add(edgeKey(nx, ny, m2.x, m2.y));
+                        if (getValidMoves(m2.x, m2.y, e2).length === 0) continue;
+                        if (b2 || !oppCanForceLossOrTrap(m2.x, m2.y, e2, 8, 160)) {
+                            anySafeContinuation = true;
+                            break;
+                        }
                     }
+                    if (!anySafeContinuation) return true;
                 }
+
                 return false;
             }
 
@@ -1025,8 +1051,8 @@
                 const maxDepth = difficulty === 'hard' ? 10 : 6;
                 const maxSeqs = difficulty === 'hard' ? 320 : 180;
                 const topN = difficulty === 'hard' ? 24 : 10;
-                const oppDepth = difficulty === 'hard' ? 8 : 5;
-                const oppMax = difficulty === 'hard' ? 120 : 60;
+                const oppDepth = difficulty === 'hard' ? 10 : 6;
+                const oppMax = difficulty === 'hard' ? 200 : 80;
 
                 let candidates = generateTurnSequences(state.ball.x, state.ball.y, state.edges, maxDepth, maxSeqs, perspective);
                 if (candidates.length === 0) return null;
@@ -1069,14 +1095,16 @@
 
                     if (oppReplies.length > 0) {
                         let worstOpp = -Infinity;
-                        let oppScoresNow = false;
+                        let oppScoresOrTrapsNow = false;
                         for (let j = 0; j < oppReplies.length; j++) {
                             const rep = oppReplies[j];
-                            if (!isAI && rep.outcome === 'BOT_GOAL') oppScoresNow = true;
+                            if (!isAI && (rep.outcome === 'BOT_GOAL' || rep.outcome === 'STUCK')) {
+                                oppScoresOrTrapsNow = true;
+                            }
                             const ov = evaluateSeq(rep, opponent, difficulty);
                             if (ov > worstOpp) worstOpp = ov;
                         }
-                        if (!isAI && strictSafe && oppScoresNow) continue;
+                        if (!isAI && strictSafe && oppScoresOrTrapsNow) continue;
 
                         val = cand.base * (difficulty === 'hard' ? 0.25 : 0.45)
                             - worstOpp * (difficulty === 'hard' ? 0.75 : 0.55);
@@ -1211,7 +1239,7 @@
 
             function finishGame(resultType, outcome, rec) {
                 state.gameOver = true;
-                state.result = resultType; // 'win' | 'loss' | 'draw'
+                state.result = resultType; // 'win' | 'loss'
                 state.aiBusy = false;
                 state.hintPath = null;
                 if (resultType === 'win') {
@@ -1259,12 +1287,17 @@
                     return true;
                 }
 
-                if (getValidMoves(nx, ny, state.edges).length === 0) {
-                    finishGame('draw', 'Remis', rec);
-                    return true;
-                }
-
                 if (bounce) {
+                    // If bouncing leaves the current mover with 0 moves, they lose
+                    if (getValidMoves(nx, ny, state.edges).length === 0) {
+                        if (owner === 'HUMAN') {
+                            finishGame('loss', 'Przegrałeś', rec);
+                        } else {
+                            finishGame('win', 'Wygrałeś', rec);
+                        }
+                        return true;
+                    }
+
                     if (owner === 'HUMAN') {
                         if (
                             state.hintPath &&
@@ -1281,6 +1314,16 @@
                         }
                     }
                     draw();
+                    return true;
+                }
+
+                // Turn ends without bounce: check if next player has any legal move; if not, mover wins
+                if (getValidMoves(nx, ny, state.edges).length === 0) {
+                    if (owner === 'HUMAN') {
+                        finishGame('win', 'Wygrałeś', rec);
+                    } else {
+                        finishGame('loss', 'Przegrałeś', rec);
+                    }
                     return true;
                 }
 
